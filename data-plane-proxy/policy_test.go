@@ -424,3 +424,191 @@ func TestAtomicTLSBundleReload(t *testing.T) {
 		t.Errorf("activeTLSBundle should remain untouched when a candidate load fails")
 	}
 }
+
+// ---------- Track 4A Control Plane Policy Push & 1-Click Promotion Tests ----------
+
+func TestControlPlanePolicyPushAndValidation(t *testing.T) {
+	tempDir := t.TempDir()
+	tempPolicyPath := filepath.Join(tempDir, "policy.yaml")
+	auditFile := filepath.Join(tempDir, "policy_push_audit.log.jsonl")
+
+	initialYAML := `version: "1.0"
+routes:
+  /orders/: http://127.0.0.1:9091
+  /payments/: http://127.0.0.1:9092
+rules:
+  - identity: spiffe://zetashield.local/ns/default/sa/frontend-service
+    path_prefix: /orders/
+    methods: [GET]
+`
+	if err := os.WriteFile(tempPolicyPath, []byte(initialYAML), 0644); err != nil {
+		t.Fatalf("failed to write temp policy: %v", err)
+	}
+	if err := loadPolicy(tempPolicyPath); err != nil {
+		t.Fatalf("loadPolicy failed: %v", err)
+	}
+	defer func() {
+		setPolicyPath("")
+		activeSnapshot.Store(nil)
+	}()
+
+	adminToken := "zetashield-admin-secret-2026"
+	t.Setenv("ZS_ADMIN_TOKEN", adminToken)
+	srv := startControlServer(":0", auditFile, tempDir)
+	defer srv.Close()
+
+	// 1. GET /api/v1/policy returns serialized active policy
+	getReq := httptest.NewRequest(http.MethodGet, "/api/v1/policy", nil)
+	getRec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(getRec, getReq)
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/policy failed: %d (%s)", getRec.Code, getRec.Body.String())
+	}
+	var getResp struct {
+		YAML        string `json:"yaml"`
+		RoutesCount int    `json:"routes_count"`
+		RulesCount  int    `json:"rules_count"`
+	}
+	if err := json.Unmarshal(getRec.Body.Bytes(), &getResp); err != nil {
+		t.Fatalf("invalid JSON from GET /api/v1/policy: %v", err)
+	}
+	if getResp.RoutesCount != 2 || getResp.RulesCount != 1 {
+		t.Errorf("expected 2 routes and 1 rule, got %d routes and %d rules", getResp.RoutesCount, getResp.RulesCount)
+	}
+
+	// 2. Unauthenticated POST /api/v1/policy MUST return 401
+	unauthReq := httptest.NewRequest(http.MethodPost, "/api/v1/policy", bytes.NewBufferString(`{"yaml":"version: '1.0'"}`))
+	unauthRec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(unauthRec, unauthReq)
+	if unauthRec.Code != http.StatusUnauthorized {
+		t.Errorf("expected unauthenticated POST /api/v1/policy -> 401, got %d", unauthRec.Code)
+	}
+
+	// 3. Malformed YAML MUST return 400 and retain previous policy
+	badPayload, _ := json.Marshal(map[string]string{"yaml": "routes: [not_a_map\nrules: :::invalid"})
+	badReq := httptest.NewRequest(http.MethodPost, "/api/v1/policy", bytes.NewReader(badPayload))
+	badReq.Header.Set("Content-Type", "application/json")
+	badReq.Header.Set("X-ZetaShield-Admin-Token", adminToken)
+	badRec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(badRec, badReq)
+	if badRec.Code != http.StatusBadRequest {
+		t.Errorf("expected malformed YAML -> 400, got %d (%s)", badRec.Code, badRec.Body.String())
+	}
+	if _, ok := checkPolicy("spiffe://zetashield.local/ns/default/sa/frontend-service", "GET", "/orders/list"); !ok {
+		t.Errorf("previous active policy was corrupted after malformed YAML push")
+	}
+
+	// 4. Valid YAML hot-swap succeeds, enforces new rule, and persists to disk
+	updatedYAML := `version: "1.0"
+routes:
+  /orders/: http://127.0.0.1:9091
+  /payments/: http://127.0.0.1:9092
+rules:
+  - identity: spiffe://zetashield.local/ns/default/sa/frontend-service
+    path_prefix: /orders/
+    methods: [GET]
+  - identity: spiffe://zetashield.local/ns/default/sa/orders-service
+    path_prefix: /payments/
+    methods: [GET]
+`
+	validPayload, _ := json.Marshal(map[string]string{"yaml": updatedYAML})
+	okReq := httptest.NewRequest(http.MethodPost, "/api/v1/policy", bytes.NewReader(validPayload))
+	okReq.Header.Set("Content-Type", "application/json")
+	okReq.Header.Set("X-ZetaShield-Admin-Token", adminToken)
+	okRec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(okRec, okReq)
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("expected valid YAML push -> 200, got %d (%s)", okRec.Code, okRec.Body.String())
+	}
+
+	if _, ok := checkPolicy("spiffe://zetashield.local/ns/default/sa/orders-service", "GET", "/payments/balance"); !ok {
+		t.Errorf("newly pushed policy rule was not enforced immediately")
+	}
+
+	persistedBytes, err := os.ReadFile(tempPolicyPath)
+	if err != nil {
+		t.Fatalf("failed to read persisted policy file: %v", err)
+	}
+	if !strings.Contains(string(persistedBytes), "orders-service") || !strings.Contains(string(persistedBytes), "/payments/") {
+		t.Errorf("persisted policy file on disk does not contain updated rule:\n%s", string(persistedBytes))
+	}
+}
+
+func TestControlPlaneApproveDiscoveredRule(t *testing.T) {
+	tempDir := t.TempDir()
+	tempPolicyPath := filepath.Join(tempDir, "policy.yaml")
+	auditFile := filepath.Join(tempDir, "approve_audit.log.jsonl")
+
+	initialYAML := `version: "1.0"
+routes:
+  /orders/: http://127.0.0.1:9091
+  /payments/: http://127.0.0.1:9092
+rules:
+  - identity: spiffe://zetashield.local/ns/default/sa/frontend-service
+    path_prefix: /orders/
+    methods: [GET]
+`
+	if err := os.WriteFile(tempPolicyPath, []byte(initialYAML), 0644); err != nil {
+		t.Fatalf("failed to write temp policy: %v", err)
+	}
+	if err := loadPolicy(tempPolicyPath); err != nil {
+		t.Fatalf("loadPolicy failed: %v", err)
+	}
+	defer func() {
+		setPolicyPath("")
+		setActiveMode("enforce")
+		activeSnapshot.Store(nil)
+	}()
+
+	ordersID := "spiffe://zetashield.local/ns/default/sa/orders-service"
+	if _, ok := checkPolicy(ordersID, "GET", "/payments/balance"); ok {
+		t.Fatalf("orders-service should be denied from /payments/ before approval")
+	}
+
+	// Switch to Learning Mode and record discovered unmapped flow
+	setActiveMode("learning")
+	recordDiscoveredRule(ordersID, "GET", "/payments/balance")
+
+	adminToken := "zetashield-admin-secret-2026"
+	t.Setenv("ZS_ADMIN_TOKEN", adminToken)
+	srv := startControlServer(":0", auditFile, tempDir)
+	defer srv.Close()
+
+	// Approve via Control Plane API using short identity name
+	approveBody := bytes.NewBufferString(`{"identity":"orders-service","path_prefix":"/payments/","methods":["GET"]}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/policy/approve", approveBody)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-ZetaShield-Admin-Token", adminToken)
+	rec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected POST /api/v1/policy/approve -> 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// Verify activeMode remained "learning" during rule promotion
+	if getActiveMode() != "learning" {
+		t.Errorf("expected active mode to stay 'learning' during approve, got %q", getActiveMode())
+	}
+
+	// Switch back to enforce mode and confirm promoted flow is now ALLOW
+	setActiveMode("enforce")
+	if _, ok := checkPolicy(ordersID, "GET", "/payments/balance"); !ok {
+		t.Errorf("expected orders-service GET /payments/balance to be ALLOW after promotion")
+	}
+
+	// Confirm discovered flow was removed from discovery list
+	for _, dr := range getDiscoveredRules() {
+		if dr.Identity == ordersID && dr.PathPrefix == "/payments/" {
+			t.Errorf("promoted rule should be cleared from discoveredRules")
+		}
+	}
+
+	// Reload from disk to prove durability
+	if err := loadPolicy(tempPolicyPath); err != nil {
+		t.Fatalf("failed to reload persisted policy from disk: %v", err)
+	}
+	if _, ok := checkPolicy(ordersID, "GET", "/payments/balance"); !ok {
+		t.Errorf("promoted rule missing after reloading persisted policy from disk")
+	}
+}

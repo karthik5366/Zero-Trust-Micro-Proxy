@@ -35,7 +35,25 @@ func newTokenBucket(rate, burst float64) *TokenBucket {
 func (tb *TokenBucket) Allow() bool {
 	tb.mu.Lock()
 	defer tb.mu.Unlock()
+	return tb.allowLocked()
+}
 
+// AllowWithConfig dynamically updates rate/burst if policy changed and checks token availability.
+func (tb *TokenBucket) AllowWithConfig(rate, burst float64) bool {
+	tb.mu.Lock()
+	defer tb.mu.Unlock()
+
+	if rate > 0 && burst > 0 && (tb.refillRate != rate || tb.capacity != burst) {
+		tb.refillRate = rate
+		tb.capacity = burst
+		if tb.tokens > burst {
+			tb.tokens = burst
+		}
+	}
+	return tb.allowLocked()
+}
+
+func (tb *TokenBucket) allowLocked() bool {
 	now := time.Now()
 	elapsed := now.Sub(tb.lastRefill).Seconds()
 	tb.lastRefill = now
@@ -65,7 +83,7 @@ func CheckIdentityRate(identity string, rate, burst float64) bool {
 		actual, _ := identityLimiters.LoadOrStore(identity, limiter)
 		val = actual
 	}
-	return val.(*TokenBucket).Allow()
+	return val.(*TokenBucket).AllowWithConfig(rate, burst)
 }
 
 // CheckHandshakeRate protects against TLS handshake floods without banning IPs.

@@ -1,15 +1,33 @@
 #!/usr/bin/env python3
-"""orders-api — protected backend service (V2.1 Hardened)
+"""orders-api — protected backend service (V2.2 Hardened & Multi-Threaded)
 Binds to 127.0.0.1:9091 by default, or configurable via BIND_HOST and PORT.
+Uses ThreadingHTTPServer with request_queue_size=128 for high-concurrency tests.
 Enforces Hop-2 HMAC signature verification when ZS_HMAC_SECRET is set."""
 import hashlib
 import hmac
 import json
 import os
-from http.server import HTTPServer, BaseHTTPRequestHandler
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+QUIET_LOGS = os.environ.get("QUIET_LOGS", "") == "1"
+
+
+class ThreadedHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    request_queue_size = 128
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        _, exc, _ = sys.exc_info()
+        if isinstance(exc, (ConnectionResetError, BrokenPipeError, ConnectionAbortedError, OSError)):
+            return
+        super().handle_error(request, client_address)
 
 
 class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def _verify_hmac(self):
         secret = os.environ.get("ZS_HMAC_SECRET", "")
         if not secret:
@@ -40,11 +58,13 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, {"error": "not found"})
 
     def log_message(self, fmt, *args):
+        if QUIET_LOGS:
+            return
         print(f"[orders-api] {fmt % args}")
 
 
 if __name__ == "__main__":
     host = os.environ.get("BIND_HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", 9091))
-    print(f"[orders-api] listening on {host}:{port} (HMAC enforced: {bool(os.environ.get('ZS_HMAC_SECRET'))})")
-    HTTPServer((host, port), Handler).serve_forever()
+    print(f"[orders-api] listening on {host}:{port} (threaded=True, HMAC enforced: {bool(os.environ.get('ZS_HMAC_SECRET'))})")
+    ThreadedHTTPServer((host, port), Handler).serve_forever()

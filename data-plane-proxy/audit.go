@@ -259,6 +259,16 @@ func (al *AuditLogger) Close() error {
 	return al.file.Close()
 }
 
+// LatestHash returns the tip SHA-256 hash of the audit chain safely.
+func (al *AuditLogger) LatestHash() string {
+	if al == nil {
+		return ""
+	}
+	al.mu.Lock()
+	defer al.mu.Unlock()
+	return al.prevHash
+}
+
 // GetMetrics returns snapshot of live request counters.
 func (al *AuditLogger) GetMetrics() map[string]uint64 {
 	if al == nil {

@@ -188,6 +188,9 @@ func main() {
 	if err := loadPolicy(policyPath); err != nil {
 		log.Fatalf("FATAL: %v", err)
 	}
+	if snap := activeSnapshot.Load(); snap != nil && snap.Policy.Mode != "" {
+		setActiveMode(snap.Policy.Mode)
+	}
 	fmt.Printf("[policy] Initialized policy snapshot from %s\n", policyPath)
 	startPolicyWatcher(policyPath)
 

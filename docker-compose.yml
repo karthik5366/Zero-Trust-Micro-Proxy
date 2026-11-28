@@ -12,7 +12,7 @@ services:
       - "127.0.0.1:8444:8444"  # Control Plane & SOC Dashboard (Loopback Only)
     volumes:
       - ./certs:/etc/zetashield/certs:ro
-      - ./deploy/policy.docker.yaml:/etc/zetashield/policy.yaml:ro
+      - ./deploy/policy.docker.yaml:/etc/zetashield/policy.yaml:rw
       - ./deploy/logs:/app/logs
       - ./telemetry-dashboard:/app/dashboard:ro
     environment:

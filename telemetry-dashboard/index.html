@@ -704,6 +704,138 @@
       white-space: pre-wrap;
     }
 
+    /* Interactive Policy Studio Tabs & Editor */
+    .studio-tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+      margin-bottom: 4px;
+    }
+    .studio-tab-btn {
+      padding: 7px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-surface-elevated);
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .studio-tab-btn:hover {
+      border-color: var(--border-focus);
+      color: var(--text-primary);
+    }
+    .studio-tab-btn.active {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+    }
+    .studio-pane {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .studio-pane.active {
+      display: flex;
+    }
+    .disc-cards-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+    .disc-card {
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--accent-amber-border);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+    }
+    .disc-card-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .disc-id {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-primary);
+      font-weight: 600;
+      word-break: break-all;
+    }
+    .disc-route-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+    .btn-approve-rule {
+      background: var(--accent-green-bg);
+      color: var(--accent-green);
+      border: 1px solid var(--accent-green-border);
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s ease;
+      font-family: var(--font-sans);
+    }
+    .btn-approve-rule:hover {
+      background: var(--accent-green);
+      color: #060911;
+      box-shadow: 0 0 12px rgba(34, 197, 94, 0.4);
+    }
+    .yaml-editor {
+      width: 100%;
+      min-height: 290px;
+      background: #050811;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.5;
+      color: #a5f3fc;
+      resize: vertical;
+      outline: none;
+      tab-size: 2;
+    }
+    .yaml-editor:focus {
+      border-color: var(--accent-cyan);
+    }
+    .feedback-banner {
+      display: none;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-family: var(--font-mono);
+      line-height: 1.4;
+    }
+    .feedback-banner.success {
+      display: block;
+      background: var(--accent-green-bg);
+      color: #86efac;
+      border: 1px solid var(--accent-green-border);
+    }
+    .feedback-banner.error {
+      display: block;
+      background: var(--accent-red-bg);
+      color: #fca5a5;
+      border: 1px solid var(--accent-red-border);
+    }
+
     /* Toast Notification */
     .toast-container {
       position: fixed;
@@ -1099,34 +1231,61 @@
     </div>
   </div>
 
-  <!-- Policies & Discovery Modal -->
+  <!-- Interactive Policy Studio Modal -->
   <div class="modal-backdrop" id="discoveryModal">
-    <div class="modal-card" style="max-width: 720px;">
+    <div class="modal-card" style="max-width: 780px;">
       <div class="modal-head">
         <div>
-          <h3 style="font-size: 15px; font-weight: 700;">Policies & Auto-Learned Rules</h3>
-          <div style="font-size: 11px; color: var(--text-muted);">Declarative Zero-Trust micro-segmentation definitions</div>
+          <h3 style="font-size: 15px; font-weight: 700;">Interactive Policy Studio & Discovery</h3>
+          <div style="font-size: 11px; color: var(--text-muted);">Observe unmapped flows -> 1-Click Approve -> Persist & Enforce in &lt;1ms</div>
         </div>
         <button class="btn-action" onclick="closeDiscoveryModal()">✕</button>
       </div>
-      <div class="modal-body">
-        <div>
-          <div class="forensic-label" style="margin-bottom: 6px;">Active Enforced Rules (from policy.yaml)</div>
-          <div class="code-viewer" id="activePolicyYaml" style="max-height: 180px; color: #a5f3fc;"># Loading active rules...</div>
+      <div class="modal-body" style="max-height: 620px;">
+        <div class="studio-tabs">
+          <button class="studio-tab-btn active" id="tabBtnDiscovered" onclick="switchStudioTab('discovered')">
+            🧪 Auto-Discovered Flows (<span id="studioDiscCount">0</span>)
+          </button>
+          <button class="studio-tab-btn" id="tabBtnEditor" onclick="switchStudioTab('editor')">
+            📝 Live policy.yaml Editor
+          </button>
         </div>
 
-        <div>
-          <div class="forensic-label" style="margin-bottom: 6px; color: var(--accent-amber);">
-            Auto-Learned Candidate Rules (from Shadow Mode)
+        <!-- Tab 1: Auto-Discovered Flows -->
+        <div class="studio-pane active" id="paneDiscovered">
+          <div class="disc-cards-list" id="discoveredCardsList">
+            <div style="color: var(--text-muted); padding: 18px; text-align: center; border: 1px dashed var(--border); border-radius: var(--radius-sm);">
+              No unmapped flows observed yet. Switch to <strong>LEARNING</strong> mode and send unmapped traffic to capture candidates.
+            </div>
           </div>
-          <div class="code-viewer" id="discoveryYamlContent" style="max-height: 180px; color: #fde68a;">
-            # No unmapped flows observed yet.
+
+          <div>
+            <div class="forensic-label" style="margin-bottom: 6px; color: var(--accent-amber);">
+              Candidate YAML Snippet
+            </div>
+            <div class="code-viewer" id="discoveryYamlContent" style="max-height: 150px; color: #fde68a;">
+              # No unmapped flows observed yet.
+            </div>
+          </div>
+
+          <div style="display: flex; justify-content: flex-end; gap: 10px;">
+            <button class="btn-action" onclick="copyDiscoveryYaml()">📋 Copy Discovered YAML</button>
+            <button class="btn-action" onclick="closeDiscoveryModal()">Close</button>
           </div>
         </div>
 
-        <div style="display: flex; justify-content: flex-end; gap: 10px;">
-          <button class="btn-action" onclick="copyDiscoveryYaml()">📋 Copy Discovered YAML</button>
-          <button class="btn-action" onclick="closeDiscoveryModal()">Close</button>
+        <!-- Tab 2: Live policy.yaml Editor -->
+        <div class="studio-pane" id="paneEditor">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div class="forensic-label">Active Declarative Configuration (Hot-Swapped & Persisted)</div>
+            <button class="btn-action" onclick="loadLivePolicyYaml()">↻ Reload from Gateway</button>
+          </div>
+          <textarea id="policyYamlEditor" class="yaml-editor" spellcheck="false" placeholder="# Loading live policy.yaml..."></textarea>
+          <div id="policyEditorFeedback" class="feedback-banner"></div>
+          <div style="display: flex; justify-content: flex-end; gap: 10px;">
+            <button class="btn-action" onclick="closeDiscoveryModal()">Cancel</button>
+            <button class="btn-approve-rule" onclick="pushLivePolicyYaml()">🚀 Validate & Hot-Deploy</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1188,11 +1347,15 @@
     const btnModeEnforce = document.getElementById('btnModeEnforce');
     const btnModeLearning = document.getElementById('btnModeLearning');
     const discoveryCount = document.getElementById('discoveryCount');
+    const studioDiscCount = document.getElementById('studioDiscCount');
     const discoveryModal = document.getElementById('discoveryModal');
+    const discoveredCardsList = document.getElementById('discoveredCardsList');
     const discoveryYamlContent = document.getElementById('discoveryYamlContent');
-    const activePolicyYaml = document.getElementById('activePolicyYaml');
+    const policyYamlEditor = document.getElementById('policyYamlEditor');
+    const policyEditorFeedback = document.getElementById('policyEditorFeedback');
     const forensicModal = document.getElementById('forensicModal');
     const toastContainer = document.getElementById('toastContainer');
+    let latestDiscoveredRules = [];
 
     function getAdminToken() {
       const el = document.getElementById('adminTokenInput');
@@ -1263,19 +1426,15 @@
 
         // Sync Policies & Discovered Rules
         const disc = data.discovered_rules || [];
+        latestDiscoveredRules = disc;
         discoveryCount.textContent = disc.length;
+        if (studioDiscCount) studioDiscCount.textContent = disc.length;
+        renderDiscoveredCards(disc);
+
         if (data.discovered_yaml) {
           discoveryYamlContent.textContent = data.discovered_yaml;
         } else {
           discoveryYamlContent.textContent = "# No unmapped flows observed yet in Learning Mode.";
-        }
-
-        if (data.rules && Array.isArray(data.rules)) {
-          let y = "# Active Gateway Rules (policy.yaml)\nversion: '1.0'\nrules:\n";
-          data.rules.forEach(r => {
-            y += `  - identity: ${r.Identity || r.identity}\n    path_prefix: ${r.PathPrefix || r.path_prefix}\n    methods: ${JSON.stringify(r.Methods || r.methods)}\n`;
-          });
-          activePolicyYaml.textContent = y;
         }
 
       } catch (err) {
@@ -1591,7 +1750,7 @@
         else if (e.decision === 'SHADOW_DENY') pillClass = 'pill-shadow';
         else if (e.decision === 'RATE_LIMITED') pillClass = 'pill-ratelimit';
         else if (e.decision === 'CONTROL_DENY') pillClass = 'pill-deny';
-        else if (e.decision.includes('REVOKE') || e.decision === 'MODE_CHANGE' || e.decision === 'CERT_RELOAD') pillClass = 'pill-control';
+        else if (e.decision.includes('REVOKE') || e.decision === 'MODE_CHANGE' || e.decision === 'CERT_RELOAD' || e.decision === 'POLICY_UPDATE' || e.decision === 'POLICY_PROMOTED') pillClass = 'pill-control';
 
         const statusColor = (e.status_code >= 200 && e.status_code < 300) ? 'var(--accent-green)'
                           : (e.status_code >= 400 && e.status_code < 500) ? 'var(--accent-red)'
@@ -1665,17 +1824,163 @@
       showToast('Canonical JSON copied to clipboard!');
     }
 
-    // 11. Policy & Discovery Modal
+    // 11. Interactive Policy Studio Modal
     function openDiscoveryModal() {
       discoveryModal.classList.add('open');
       fetchStatus();
+      if (!policyYamlEditor.value.trim()) {
+        loadLivePolicyYaml();
+      }
     }
     function closeDiscoveryModal() {
       discoveryModal.classList.remove('open');
     }
+    function switchStudioTab(tab) {
+      const isDisc = tab === 'discovered';
+      document.getElementById('tabBtnDiscovered').classList.toggle('active', isDisc);
+      document.getElementById('tabBtnEditor').classList.toggle('active', !isDisc);
+      document.getElementById('paneDiscovered').classList.toggle('active', isDisc);
+      document.getElementById('paneEditor').classList.toggle('active', !isDisc);
+      if (!isDisc) {
+        loadLivePolicyYaml();
+      }
+    }
     function copyDiscoveryYaml() {
       navigator.clipboard.writeText(discoveryYamlContent.textContent);
       showToast('Candidate policy YAML copied to clipboard!');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderDiscoveredCards(rules) {
+      if (!discoveredCardsList) return;
+      if (!rules || rules.length === 0) {
+        discoveredCardsList.innerHTML = `
+          <div style="color: var(--text-muted); padding: 18px; text-align: center; border: 1px dashed var(--border); border-radius: var(--radius-sm);">
+            No unmapped flows observed yet. Switch to <strong>LEARNING</strong> mode and send unmapped traffic to capture candidates.
+          </div>`;
+        return;
+      }
+
+      discoveredCardsList.innerHTML = '';
+      rules.forEach((r) => {
+        const id = r.Identity || r.identity || '';
+        const prefix = r.PathPrefix || r.path_prefix || '';
+        const methods = r.Methods || r.methods || [];
+        const shortId = id.includes('/') ? id.split('/').pop() : id;
+
+        const card = document.createElement('div');
+        card.className = 'disc-card';
+
+        const meta = document.createElement('div');
+        meta.className = 'disc-card-meta';
+        const methodBadges = methods.map(m => `<span class="pill pill-control">${escapeHtml(m)}</span>`).join(' ');
+        meta.innerHTML = `
+          <div class="disc-id" title="${escapeHtml(id)}">🔑 ${escapeHtml(shortId)} <span style="color: var(--text-muted); font-weight: 400;">(${escapeHtml(id)})</span></div>
+          <div class="disc-route-row">
+            <span style="color: var(--accent-cyan);">Path: ${escapeHtml(prefix)}</span>
+            ${methodBadges}
+          </div>
+        `;
+
+        const btn = document.createElement('button');
+        btn.className = 'btn-approve-rule';
+        btn.textContent = '✅ Approve & Deploy';
+        btn.onclick = () => approveDiscoveredRule(id, prefix, methods);
+
+        card.appendChild(meta);
+        card.appendChild(btn);
+        discoveredCardsList.appendChild(card);
+      });
+    }
+
+    async function approveDiscoveredRule(identity, pathPrefix, methods) {
+      try {
+        const res = await fetch(`${BASE_URL}/api/v1/policy/approve`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-ZetaShield-Admin-Token': getAdminToken()
+          },
+          body: JSON.stringify({
+            identity,
+            path_prefix: pathPrefix,
+            methods
+          })
+        });
+        if (res.status === 401) {
+          showToast('401 Unauthorized: Admin Token rejected by Gateway Control Plane!', false);
+          return;
+        }
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(`Approve failed: ${data.error || res.status}`, false);
+          return;
+        }
+        const shortId = identity.includes('/') ? identity.split('/').pop() : identity;
+        showToast(`Rule promoted & persisted: ${shortId} -> ${pathPrefix} [${methods.join(',')}]`);
+        await fetchStatus();
+        await loadLivePolicyYaml();
+      } catch (err) {
+        showToast('Approve request failed: ' + err, false);
+      }
+    }
+
+    async function loadLivePolicyYaml() {
+      if (!policyYamlEditor) return;
+      try {
+        const res = await fetch(`${BASE_URL}/api/v1/policy`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (typeof data.yaml === 'string') {
+          policyYamlEditor.value = data.yaml;
+        }
+      } catch (err) {
+        console.error('Failed to load live policy YAML:', err);
+      }
+    }
+
+    async function pushLivePolicyYaml() {
+      const yaml = policyYamlEditor.value;
+      policyEditorFeedback.className = 'feedback-banner';
+      policyEditorFeedback.textContent = '';
+
+      try {
+        const res = await fetch(`${BASE_URL}/api/v1/policy`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-ZetaShield-Admin-Token': getAdminToken()
+          },
+          body: JSON.stringify({ yaml })
+        });
+        const data = await res.json();
+        if (res.status === 401) {
+          policyEditorFeedback.className = 'feedback-banner error';
+          policyEditorFeedback.textContent = '401 Unauthorized: Invalid or missing X-ZetaShield-Admin-Token.';
+          showToast('401 Unauthorized: Admin Token rejected!', false);
+          return;
+        }
+        if (!res.ok) {
+          policyEditorFeedback.className = 'feedback-banner error';
+          policyEditorFeedback.textContent = `❌ Validation Error (Previous Active Policy Retained): ${data.error || 'unknown error'}`;
+          showToast('Invalid policy YAML rejected (fail-closed)', false);
+          return;
+        }
+        policyEditorFeedback.className = 'feedback-banner success';
+        policyEditorFeedback.textContent = `✅ Policy hot-swapped in RAM & persisted to disk (${data.routes_count} routes, ${data.rules_count} rules).`;
+        showToast(`Policy hot-deployed (${data.rules_count} active rules)!`);
+        await fetchStatus();
+      } catch (err) {
+        policyEditorFeedback.className = 'feedback-banner error';
+        policyEditorFeedback.textContent = `Network Error: ${err}`;
+      }
     }
 
     // Close modals on Esc

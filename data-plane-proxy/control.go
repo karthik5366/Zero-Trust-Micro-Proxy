@@ -4,12 +4,15 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 var controlStartTime = time.Now()
@@ -33,12 +36,42 @@ func checkAdminAuth(r *http.Request, adminToken string) bool {
 	return false
 }
 
+func rejectUnauthorizedAdmin(w http.ResponseWriter, r *http.Request) {
+	if globalAuditLogger != nil {
+		globalAuditLogger.Log(AuditEntry{
+			Timestamp:     time.Now().UTC().Format(time.RFC3339Nano),
+			ClientIP:      r.RemoteAddr,
+			Identity:      "unauthorized-admin",
+			TargetBackend: "none",
+			Method:        "CONTROL",
+			Path:          r.URL.Path,
+			StatusCode:    http.StatusUnauthorized,
+			Decision:      "CONTROL_DENY",
+			Reason:        "missing or invalid admin token",
+			DurationUS:    10,
+		})
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusUnauthorized)
+	json.NewEncoder(w).Encode(map[string]string{
+		"error": "unauthorized: invalid or missing admin token",
+	})
+}
+
+func writeJSONError(w http.ResponseWriter, statusCode int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(statusCode)
+	json.NewEncoder(w).Encode(map[string]string{
+		"error": msg,
+	})
+}
+
 // enableCORS wraps a handler to permit cross-origin access from dashboards and tools.
 func enableCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, X-ZetaShield-Admin-Token")
 
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusOK)
@@ -62,7 +95,7 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 		count, err := VerifyAuditFile(auditPath)
 		ledgerStatus := map[string]any{
 			"verified_records": count,
-			"latest_hash":      globalAuditLogger.prevHash,
+			"latest_hash":      globalAuditLogger.LatestHash(),
 			"intact":           err == nil,
 			"error_msg":        "",
 		}
@@ -72,10 +105,14 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 
 		// Collect revoked identities (static YAML + dynamic 1-click)
 		revokedMap := make(map[string]bool)
+		routes := map[string]string{}
+		rules := []PolicyRule{}
 		if snap != nil {
 			for _, id := range snap.Policy.RevokedIdentities {
 				revokedMap[id] = true
 			}
+			routes = snap.Policy.Routes
+			rules = snap.Policy.Rules
 		}
 		dynamicRevoked.Range(func(key, value any) bool {
 			revokedMap[key.(string)] = true
@@ -100,13 +137,13 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 		}
 
 		resp := map[string]any{
-			"version":            "2.1-enterprise",
+			"version":            "2.2-enterprise",
 			"uptime_sec":         int(time.Since(controlStartTime).Seconds()),
 			"mode":               mode,
 			"metrics":            globalAuditLogger.GetMetrics(),
 			"ledger":             ledgerStatus,
-			"routes":             snap.Policy.Routes,
-			"rules":              snap.Policy.Rules,
+			"routes":             routes,
+			"rules":              rules,
 			"revoked_identities": revokedList,
 			"discovered_rules":   discovered,
 			"discovered_yaml":    yamlSnippet.String(),
@@ -172,25 +209,7 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 		}
 
 		if !checkAdminAuth(r, adminToken) {
-			if globalAuditLogger != nil {
-				globalAuditLogger.Log(AuditEntry{
-					Timestamp:     time.Now().UTC().Format(time.RFC3339Nano),
-					ClientIP:      r.RemoteAddr,
-					Identity:      "unauthorized-admin",
-					TargetBackend: "none",
-					Method:        "CONTROL",
-					Path:          r.URL.Path,
-					StatusCode:    http.StatusUnauthorized,
-					Decision:      "CONTROL_DENY",
-					Reason:        "missing or invalid admin token",
-					DurationUS:    10,
-				})
-			}
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusUnauthorized)
-			json.NewEncoder(w).Encode(map[string]string{
-				"error": "unauthorized: invalid or missing admin token",
-			})
+			rejectUnauthorizedAdmin(w, r)
 			return
 		}
 
@@ -199,19 +218,14 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 			Action   string `json:"action"` // "revoke" or "unrevoke"
 		}
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, `{"error": "invalid json payload"}`, http.StatusBadRequest)
+			writeJSONError(w, http.StatusBadRequest, "invalid json payload")
 			return
 		}
 
-		id := strings.TrimSpace(payload.Identity)
+		id := expandSPIFFEIdentity(payload.Identity)
 		if id == "" {
-			http.Error(w, `{"error": "identity required"}`, http.StatusBadRequest)
+			writeJSONError(w, http.StatusBadRequest, "identity required")
 			return
-		}
-
-		// Auto-expand short service names
-		if !strings.HasPrefix(id, "spiffe://") {
-			id = "spiffe://zetashield.local/ns/default/sa/" + id
 		}
 
 		action := strings.ToLower(strings.TrimSpace(payload.Action))
@@ -255,25 +269,7 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 		}
 
 		if !checkAdminAuth(r, adminToken) {
-			if globalAuditLogger != nil {
-				globalAuditLogger.Log(AuditEntry{
-					Timestamp:     time.Now().UTC().Format(time.RFC3339Nano),
-					ClientIP:      r.RemoteAddr,
-					Identity:      "unauthorized-admin",
-					TargetBackend: "none",
-					Method:        "CONTROL",
-					Path:          r.URL.Path,
-					StatusCode:    http.StatusUnauthorized,
-					Decision:      "CONTROL_DENY",
-					Reason:        "missing or invalid admin token",
-					DurationUS:    10,
-				})
-			}
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusUnauthorized)
-			json.NewEncoder(w).Encode(map[string]string{
-				"error": "unauthorized: invalid or missing admin token",
-			})
+			rejectUnauthorizedAdmin(w, r)
 			return
 		}
 
@@ -281,13 +277,13 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 			Mode string `json:"mode"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, `{"error": "invalid json payload"}`, http.StatusBadRequest)
+			writeJSONError(w, http.StatusBadRequest, "invalid json payload")
 			return
 		}
 
 		mode := strings.ToLower(strings.TrimSpace(payload.Mode))
 		if mode != "enforce" && mode != "learning" {
-			http.Error(w, `{"error": "mode must be 'enforce' or 'learning'"}`, http.StatusBadRequest)
+			writeJSONError(w, http.StatusBadRequest, "mode must be 'enforce' or 'learning'")
 			return
 		}
 
@@ -311,6 +307,151 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 		json.NewEncoder(w).Encode(map[string]any{
 			"status": "ok",
 			"mode":   mode,
+		})
+	})
+
+	// 5b. Live Policy Retrieval & Hot-Deploy Push (GET / POST /api/v1/policy)
+	mux.HandleFunc("/api/v1/policy", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			cfg := getActivePolicySnapshot()
+			rawYAML, err := yaml.Marshal(&cfg)
+			if err != nil {
+				writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("failed to serialize policy: %v", err))
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]any{
+				"yaml":         string(rawYAML),
+				"routes_count": len(cfg.Routes),
+				"rules_count":  len(cfg.Rules),
+			})
+
+		case http.MethodPost:
+			if !checkAdminAuth(r, adminToken) {
+				rejectUnauthorizedAdmin(w, r)
+				return
+			}
+
+			rawBody, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+			if err != nil {
+				writeJSONError(w, http.StatusBadRequest, "failed to read request body")
+				return
+			}
+
+			trimmed := strings.TrimSpace(string(rawBody))
+			if trimmed == "" {
+				writeJSONError(w, http.StatusBadRequest, "policy payload cannot be empty")
+				return
+			}
+
+			yamlInput := trimmed
+			ct := strings.ToLower(r.Header.Get("Content-Type"))
+			if strings.Contains(ct, "application/json") || strings.HasPrefix(trimmed, "{") {
+				var payload struct {
+					YAML string `json:"yaml"`
+				}
+				if err := json.Unmarshal(rawBody, &payload); err != nil {
+					writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("invalid JSON payload: %v", err))
+					return
+				}
+				yamlInput = payload.YAML
+			}
+
+			if strings.TrimSpace(yamlInput) == "" {
+				writeJSONError(w, http.StatusBadRequest, "yaml content cannot be empty")
+				return
+			}
+
+			var candidate PolicyConfig
+			if err := yaml.Unmarshal([]byte(yamlInput), &candidate); err != nil {
+				writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("invalid YAML syntax (retaining active policy): %v", err))
+				return
+			}
+
+			if err := applyAndPersistPolicy(candidate, getPolicyPath()); err != nil {
+				writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("policy rejected (retaining active policy): %v", err))
+				return
+			}
+
+			// Sync runtime mode if specified cleanly in candidate
+			updated := getActivePolicySnapshot()
+			if candidate.Mode == "enforce" || candidate.Mode == "learning" {
+				setActiveMode(candidate.Mode)
+				updated.Mode = candidate.Mode
+			}
+
+			globalAuditLogger.Log(AuditEntry{
+				Timestamp:     time.Now().UTC().Format(time.RFC3339Nano),
+				ClientIP:      r.RemoteAddr,
+				Identity:      "control-plane-admin",
+				TargetBackend: "none",
+				Method:        "CONTROL",
+				Path:          "/api/v1/policy",
+				StatusCode:    http.StatusOK,
+				Decision:      "POLICY_UPDATE",
+				Reason:        fmt.Sprintf("hot-deployed policy (%d routes, %d rules)", len(updated.Routes), len(updated.Rules)),
+				DurationUS:    10,
+			})
+
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]any{
+				"status":       "ok",
+				"routes_count": len(updated.Routes),
+				"rules_count":  len(updated.Rules),
+			})
+
+		default:
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		}
+	})
+
+	// 5c. 1-Click Learning Mode Rule Promotion (POST /api/v1/policy/approve)
+	mux.HandleFunc("/api/v1/policy/approve", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		if !checkAdminAuth(r, adminToken) {
+			rejectUnauthorizedAdmin(w, r)
+			return
+		}
+
+		var payload struct {
+			Identity   string   `json:"identity"`
+			PathPrefix string   `json:"path_prefix"`
+			Methods    []string `json:"methods"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			writeJSONError(w, http.StatusBadRequest, "invalid json payload")
+			return
+		}
+
+		rule, updated, err := promoteDiscoveredRule(payload.Identity, payload.PathPrefix, payload.Methods)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+
+		globalAuditLogger.Log(AuditEntry{
+			Timestamp:     time.Now().UTC().Format(time.RFC3339Nano),
+			ClientIP:      r.RemoteAddr,
+			Identity:      "control-plane-admin",
+			TargetBackend: "none",
+			Method:        "CONTROL",
+			Path:          "/api/v1/policy/approve",
+			StatusCode:    http.StatusOK,
+			Decision:      "POLICY_PROMOTED",
+			Reason:        fmt.Sprintf("approved rule %s -> %s %v", rule.Identity, rule.PathPrefix, rule.Methods),
+			DurationUS:    10,
+		})
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{
+			"status":      "ok",
+			"rule":        rule,
+			"rules_count": len(updated.Rules),
 		})
 	})
 

@@ -162,17 +162,51 @@ def cmd_rotate_cert(service, days=30):
     print("   The ZetaShield Gateway cert-watcher detects modified timestamps and hot-swaps atomically.")
 
 
+def cmd_policy_get():
+    data = _req("/api/v1/policy")
+    print(data.get("yaml", "").rstrip())
+
+
+def cmd_policy_push(yaml_file):
+    if not os.path.isfile(yaml_file):
+        print(f"[ERROR] Policy YAML file not found: {yaml_file}")
+        sys.exit(1)
+    with open(yaml_file, "r", encoding="utf-8") as f:
+        yaml_content = f.read()
+    data = _req("/api/v1/policy", method="POST", data={"yaml": yaml_content})
+    print(f"✅ [POLICY DEPLOYED] Hot-swapped in RAM and persisted to disk "
+          f"(routes: {data.get('routes_count', 0)}, rules: {data.get('rules_count', 0)})")
+
+
+def cmd_approve(identity, path_prefix, methods_csv):
+    methods = [m.strip().upper() for m in methods_csv.split(",") if m.strip()]
+    if not methods:
+        print("[ERROR] At least one HTTP method must be specified (e.g. GET or GET,POST)")
+        sys.exit(1)
+    data = _req("/api/v1/policy/approve", method="POST", data={
+        "identity": identity,
+        "path_prefix": path_prefix,
+        "methods": methods,
+    })
+    rule = data.get("rule", {})
+    print(f"✅ [RULE PROMOTED] Enforced & persisted: {rule.get('Identity') or rule.get('identity')} "
+          f"-> {rule.get('PathPrefix') or rule.get('path_prefix')} {rule.get('Methods') or rule.get('methods')}")
+
+
 def main():
     if len(sys.argv) < 2:
         print("ZetaShield Enterprise Control Plane CLI")
         print("\nCommands:")
-        print("  status                   Show cluster health, mode, metrics, and ledger state")
-        print("  revoke <identity>        Instantly revoke access for a service identity")
-        print("  unrevoke <identity>      Restore access for a revoked service identity")
-        print("  mode <enforce|learning>  Toggle dynamic enforcement vs shadow learning mode")
-        print("  discover                 Show candidate YAML rules from learning mode")
-        print("  verify                   Cryptographically verify SHA-256 ledger integrity")
-        print("  rotate-cert <service>    Rotate X.509 certificate on disk for zero-downtime reload")
+        print("  status                              Show cluster health, mode, metrics, and ledger state")
+        print("  revoke <identity>                   Instantly revoke access for a service identity")
+        print("  unrevoke <identity>                 Restore access for a revoked service identity")
+        print("  mode <enforce|learning>             Toggle dynamic enforcement vs shadow learning mode")
+        print("  discover                            Show candidate YAML rules from learning mode")
+        print("  policy-get                          Print the live active policy.yaml from the Gateway")
+        print("  policy-push <yaml_file>             Validate, hot-deploy, and persist a local policy YAML file")
+        print("  approve <id> <prefix> <methods>     Promote a discovered flow directly into active policy")
+        print("  verify                              Cryptographically verify SHA-256 ledger integrity")
+        print("  rotate-cert <service>               Rotate X.509 certificate on disk for zero-downtime reload")
         sys.exit(0)
 
     cmd = sys.argv[1].lower()
@@ -195,6 +229,18 @@ def main():
         cmd_mode(sys.argv[2])
     elif cmd == "discover":
         cmd_discover()
+    elif cmd == "policy-get":
+        cmd_policy_get()
+    elif cmd == "policy-push":
+        if len(sys.argv) < 3:
+            print("Usage: python zetashield_ctl.py policy-push <yaml_file>")
+            sys.exit(1)
+        cmd_policy_push(sys.argv[2])
+    elif cmd == "approve":
+        if len(sys.argv) < 5:
+            print("Usage: python zetashield_ctl.py approve <identity> <path_prefix> <methods_csv>")
+            sys.exit(1)
+        cmd_approve(sys.argv[2], sys.argv[3], sys.argv[4])
     elif cmd == "verify":
         cmd_verify()
     elif cmd in ("rotate-cert", "rotate_cert"):

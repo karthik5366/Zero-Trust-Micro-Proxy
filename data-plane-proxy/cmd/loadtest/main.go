@@ -1,23 +1,55 @@
-// cmd/loadtest/main.go — ZetaShield V2.1 latency benchmark
+// cmd/loadtest/main.go — ZetaShield V2.2 Concurrent Stress Benchmark
 //
-// Measures the cost of zero-trust enforcement:
+// Measures real multi-worker throughput (RPS) and tail latency (P50 / P95 / P99):
 //
-//	direct-to-backend latency  vs  through-gateway latency
+//	direct-to-backend latency  vs  through-gateway mTLS enforcement
 package main
 
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"sort"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
-const requests = 500
+type benchResult struct {
+	mode        string
+	concurrency int
+	total       int
+	ok200       int64
+	rate429     int64
+	errors      int64
+	wallTime    time.Duration
+	rps         float64
+	mean        time.Duration
+	p50         time.Duration
+	p95         time.Duration
+	p99         time.Duration
+}
 
-func newMTLSClient() *http.Client {
+func newDirectClient(concurrency int) *http.Client {
+	poolSize := concurrency * 2
+	if poolSize < 16 {
+		poolSize = 16
+	}
+	return &http.Client{
+		Timeout: 10 * time.Second,
+		Transport: &http.Transport{
+			MaxIdleConns:        poolSize,
+			MaxIdleConnsPerHost: poolSize,
+			IdleConnTimeout:     90 * time.Second,
+		},
+	}
+}
+
+func newMTLSClient(concurrency int) *http.Client {
 	certsDir := os.Getenv("ZS_CERTS_DIR")
 	if certsDir == "" {
 		certsDir = "../certs"
@@ -35,8 +67,17 @@ func newMTLSClient() *http.Client {
 		panic("cannot load client cert: " + err.Error())
 	}
 
+	poolSize := concurrency * 2
+	if poolSize < 16 {
+		poolSize = 16
+	}
+
 	return &http.Client{
+		Timeout: 10 * time.Second,
 		Transport: &http.Transport{
+			MaxIdleConns:        poolSize,
+			MaxIdleConnsPerHost: poolSize,
+			IdleConnTimeout:     90 * time.Second,
 			TLSClientConfig: &tls.Config{
 				RootCAs:      pool,
 				Certificates: []tls.Certificate{cert},
@@ -45,64 +86,156 @@ func newMTLSClient() *http.Client {
 	}
 }
 
-func main() {
-	direct := &http.Client{}
-	gateway := newMTLSClient()
-
-	directURL := os.Getenv("ZS_DIRECT_URL")
-	if directURL == "" {
-		directURL = "http://127.0.0.1:9091/orders/list"
-	}
-	gwURL := os.Getenv("ZS_GATEWAY_URL")
-	if gwURL == "" {
-		gwURL = "https://127.0.0.1:8443/orders/list"
+func runConcurrentBench(mode string, client *http.Client, targetURL string, totalReqs, concurrency int) benchResult {
+	// Warm up connection pool briefly
+	for i := 0; i < concurrency && i < 10; i++ {
+		if resp, err := client.Get(targetURL); err == nil {
+			io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+		}
 	}
 
-	fmt.Printf("ZetaShield V2.1 — Latency Benchmark (%d requests per mode)\n", requests)
-	fmt.Println("Backends + gateway must be running.")
-	fmt.Printf("Direct URL:  %s\n", directURL)
-	fmt.Printf("Gateway URL: %s\n", gwURL)
+	latencies := make([]time.Duration, totalReqs)
+	var nextIdx atomic.Int64
+	var ok200 atomic.Int64
+	var rate429 atomic.Int64
+	var errCount atomic.Int64
 
-	directLats := measure(direct, directURL)
-	gwLats := measure(gateway, gwURL)
+	var wg sync.WaitGroup
+	wg.Add(concurrency)
 
-	dMean, dP50, dP99 := stats(directLats)
-	gMean, gP50, gP99 := stats(gwLats)
+	startWall := time.Now()
+	for w := 0; w < concurrency; w++ {
+		go func() {
+			defer wg.Done()
+			for {
+				idx := int(nextIdx.Add(1) - 1)
+				if idx >= totalReqs {
+					return
+				}
 
-	fmt.Println("\n──────────────────────────────────────────────────────────")
-	fmt.Println("MODE                         MEAN         P50          P99")
-	fmt.Printf("Direct to backend            %-12s %-12s %s\n", dMean, dP50, dP99)
-	fmt.Printf("Through Zero-Trust gateway   %-12s %-12s %s\n", gMean, gP50, gP99)
-	fmt.Println("──────────────────────────────────────────────────────────")
-	fmt.Printf("\nZero-Trust enforcement overhead (median): %s\n", gP50-dP50)
-	fmt.Println("Overhead includes: mTLS session + SAN identity extraction")
-	fmt.Println("+ policy evaluation + routing + SHA-256 async audit queuing.")
+				t0 := time.Now()
+				resp, err := client.Get(targetURL)
+				if err != nil {
+					errCount.Add(1)
+					latencies[idx] = time.Since(t0)
+					continue
+				}
+				io.Copy(io.Discard, resp.Body)
+				resp.Body.Close()
+				latencies[idx] = time.Since(t0)
+
+				if resp.StatusCode == http.StatusOK {
+					ok200.Add(1)
+				} else if resp.StatusCode == http.StatusTooManyRequests {
+					rate429.Add(1)
+				} else {
+					errCount.Add(1)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	wall := time.Since(startWall)
+
+	mean, p50, p95, p99 := computePercentiles(latencies)
+	rps := float64(totalReqs) / wall.Seconds()
+
+	return benchResult{
+		mode:        mode,
+		concurrency: concurrency,
+		total:       totalReqs,
+		ok200:       ok200.Load(),
+		rate429:     rate429.Load(),
+		errors:      errCount.Load(),
+		wallTime:    wall,
+		rps:         rps,
+		mean:        mean,
+		p50:         p50,
+		p95:         p95,
+		p99:         p99,
+	}
 }
 
-func measure(c *http.Client, url string) []time.Duration {
-	lats := make([]time.Duration, 0, requests)
-	for i := 0; i < requests; i++ {
-		start := time.Now()
-		resp, err := c.Get(url)
-		if err != nil {
-			fmt.Println("\nrequest failed:", err)
-			os.Exit(1)
-		}
-		if resp.StatusCode != http.StatusOK {
-			fmt.Printf("\nrequest failed with status: %d (expected 200 OK)\n", resp.StatusCode)
-			os.Exit(1)
-		}
-		resp.Body.Close()
-		lats = append(lats, time.Since(start))
+func computePercentiles(l []time.Duration) (mean, p50, p95, p99 time.Duration) {
+	if len(l) == 0 {
+		return 0, 0, 0, 0
 	}
-	return lats
-}
+	sorted := make([]time.Duration, len(l))
+	copy(sorted, l)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i] < sorted[j] })
 
-func stats(l []time.Duration) (mean, p50, p99 time.Duration) {
-	sort.Slice(l, func(i, j int) bool { return l[i] < l[j] })
 	var sum time.Duration
-	for _, d := range l {
+	for _, d := range sorted {
 		sum += d
 	}
-	return sum / time.Duration(len(l)), l[len(l)/2], l[len(l)*99/100]
+
+	idx := func(pct int) int {
+		i := len(sorted) * pct / 100
+		if i >= len(sorted) {
+			i = len(sorted) - 1
+		}
+		return i
+	}
+
+	return sum / time.Duration(len(sorted)), sorted[idx(50)], sorted[idx(95)], sorted[idx(99)]
+}
+
+func main() {
+	defaultDirect := os.Getenv("ZS_DIRECT_URL")
+	if defaultDirect == "" {
+		defaultDirect = "http://127.0.0.1:9091/orders/list"
+	}
+	defaultGW := os.Getenv("ZS_GATEWAY_URL")
+	if defaultGW == "" {
+		defaultGW = "https://127.0.0.1:8443/orders/list"
+	}
+
+	totalReqs := flag.Int("n", 2000, "Total requests per mode")
+	concurrency := flag.Int("c", 50, "Concurrent worker goroutines")
+	directURL := flag.String("direct", defaultDirect, "Direct backend URL")
+	gwURL := flag.String("gateway", defaultGW, "Zero-Trust gateway URL")
+	flag.Parse()
+
+	if *totalReqs <= 0 {
+		*totalReqs = 2000
+	}
+	if *concurrency <= 0 {
+		*concurrency = 50
+	}
+	if *concurrency > *totalReqs {
+		*concurrency = *totalReqs
+	}
+
+	directClient := newDirectClient(*concurrency)
+	gatewayClient := newMTLSClient(*concurrency)
+
+	fmt.Printf("ZetaShield V2.2 — Concurrent Stress Benchmark (%d requests, %d workers)\n", *totalReqs, *concurrency)
+	fmt.Printf("Direct URL:  %s\n", *directURL)
+	fmt.Printf("Gateway URL: %s\n\n", *gwURL)
+
+	directRes := runConcurrentBench("Direct to backend", directClient, *directURL, *totalReqs, *concurrency)
+	directClient.CloseIdleConnections()
+
+	gwRes := runConcurrentBench("Through ZetaShield", gatewayClient, *gwURL, *totalReqs, *concurrency)
+	gatewayClient.CloseIdleConnections()
+
+	fmt.Println("────────────────────────────────────────────────────────────────────────────────────────────────────")
+	fmt.Printf("%-20s | %-7s | %-6s | %-8s | %-6s | %-10s | %-10s | %-10s | %-10s\n",
+		"MODE", "WORKERS", "REQS", "200 OK%", "ERRS", "RPS", "P50", "P95", "P99")
+	fmt.Println("────────────────────────────────────────────────────────────────────────────────────────────────────")
+	for _, r := range []benchResult{directRes, gwRes} {
+		okPct := (float64(r.ok200) / float64(r.total)) * 100.0
+		fmt.Printf("%-20s | %-7d | %-6d | %6.2f%%  | %-6d | %-10.1f | %-10s | %-10s | %-10s\n",
+			r.mode, r.concurrency, r.total, okPct, r.errors+r.rate429, r.rps,
+			r.p50.Round(time.Microsecond), r.p95.Round(time.Microsecond), r.p99.Round(time.Microsecond))
+	}
+	fmt.Println("────────────────────────────────────────────────────────────────────────────────────────────────────")
+	fmt.Printf("\nDirect Mean Latency:          %s (wall: %s)\n", directRes.mean.Round(time.Microsecond), directRes.wallTime.Round(time.Millisecond))
+	fmt.Printf("ZetaShield Mean Latency:      %s (wall: %s)\n", gwRes.mean.Round(time.Microsecond), gwRes.wallTime.Round(time.Millisecond))
+	fmt.Printf("Median Enforcement Overhead:  %s (P50 diff)\n", (gwRes.p50 - directRes.p50).Round(time.Microsecond))
+	if directRes.rate429 > 0 || gwRes.rate429 > 0 {
+		fmt.Printf("Rate-Limited (429):           Direct=%d, Gateway=%d\n", directRes.rate429, gwRes.rate429)
+	}
+	fmt.Println("\nOverhead includes: concurrent mTLS + SAN extraction + atomic policy lookup + token-bucket + Hop-2 HMAC + SHA-256 audit log.")
 }
