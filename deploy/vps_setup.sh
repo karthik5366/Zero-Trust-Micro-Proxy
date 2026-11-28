@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# deploy/vps_setup.sh — ZetaShield V2.2 1-Command Linux Cloud VPS Bootstrapper
+# deploy/vps_setup.sh — ZetaShield V2.3 1-Command Linux Cloud VPS Bootstrapper
 # Idempotently configures secrets, cloud SAN x509 certificates, UFW firewall (opt-in),
-# builds the 3-bridge Docker mesh, and verifies the cryptographic audit ledger.
+# builds the 4-container Docker mesh (gateway, ca-server, orders, payments), and verifies health.
 set -euo pipefail
 
 usage() {
   cat <<'EOF'
-ZetaShield V2.2 Cloud VPS Production Bootstrapper
+ZetaShield V2.3 Enterprise Cloud VPS Production Bootstrapper
 
 Usage:
   bash deploy/vps_setup.sh [options]
@@ -14,7 +14,7 @@ Usage:
 Options:
   --ip <PUBLIC_IP>     Public IPv4/IPv6 of the VPS (auto-detected via api.ipify.org if omitted)
   --domain <DOMAIN>    Optional public DNS hostname to embed in proxy.pem SANs
-  --configure-ufw      Opt-in: configure ufw to allow 22/tcp & 8443/tcp and block 8444, 9091, 9092
+  --configure-ufw      Opt-in: configure ufw to allow 22/tcp & 8443/tcp and deny 8444, 8445, 9091, 9092
   -h, --help           Show this help message
 EOF
 }
@@ -54,7 +54,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$REPO_ROOT"
 
 echo "======================================================================"
-echo "  ZetaShield V2.2 Enterprise — Cloud VPS Bootstrapper"
+echo "  ZetaShield V2.3 Enterprise — Cloud VPS Bootstrapper"
 echo "======================================================================"
 
 # 1. Prerequisite checks
@@ -100,11 +100,11 @@ ZS_DEFAULT_RATE_LIMIT=5000
 ZS_DEFAULT_BURST=1000
 ZS_GATEWAY_URL=https://${PUBLIC_IP}:8443
 ZS_CONTROL_URL=http://127.0.0.1:8444
+ZS_CA_URL=http://127.0.0.1:8445
 EOF
   chmod 600 .env
   echo "      Generated randomized 256-bit secrets in .env (chmod 600)."
 else
-  # Preserve existing secrets, refresh SAN/URL entries if absent or outdated
   chmod 600 .env || true
   echo "      Existing .env detected; preserving existing secrets."
 fi
@@ -141,6 +141,7 @@ if [[ "$CONFIGURE_UFW" == "true" ]]; then
     ufw allow 22/tcp comment 'SSH administration'
     ufw allow 8443/tcp comment 'ZetaShield mTLS Zero-Trust Ingress'
     ufw deny 8444/tcp comment 'Block external access to Control Plane'
+    ufw deny 8445/tcp comment 'Block external access to Micro-CA Server'
     ufw deny 9091/tcp comment 'Block direct orders backend port'
     ufw deny 9092/tcp comment 'Block direct payments backend port'
     ufw --force enable
@@ -152,29 +153,33 @@ else
   echo "[4/5] Skipping UFW (--configure-ufw not set). Verify your Cloud Security Group allows ONLY 22 & 8443."
 fi
 
-# 6. Build and boot 3-bridge Docker mesh + verify ledger
-echo "[5/5] Starting ZetaShield 3-Bridge Docker Mesh..."
+# 6. Build and boot 4-container Docker mesh + verify Gateway ledger & Micro-CA health
+echo "[5/5] Starting ZetaShield 4-Container Enterprise Mesh (gateway, ca-server, orders, payments)..."
 docker compose up --build -d
 sleep 2
 docker exec zeta-gateway /app/verifyaudit -file /app/logs/audit.log.jsonl || true
+echo -n "      Micro-CA Health (127.0.0.1:8445): "
+curl -fsS --max-time 4 http://127.0.0.1:8445/ca/v1/health || echo "[WARN] Micro-CA health check pending"
+echo ""
 
 SSH_USER="${SUDO_USER:-${USER:-ubuntu}}"
 TARGET_HOST="${DOMAIN:-$PUBLIC_IP}"
 
 echo ""
 echo "======================================================================"
-echo "  ✅ ZetaShield V2.2 Enterprise is LIVE on ${TARGET_HOST}:8443"
+echo "  ✅ ZetaShield V2.3 Enterprise is LIVE on ${TARGET_HOST}:8443"
 echo "======================================================================"
 echo ""
-echo "1. Open Cyber-SOC Console securely from your laptop via SSH tunnel:"
-echo "   ssh -N -L 8444:127.0.0.1:8444 ${SSH_USER}@${TARGET_HOST}"
-echo "   -> Then open http://localhost:8444/ in your local browser."
+echo "1. Open Cyber-SOC Console & Micro-CA PKI Studio securely via SSH tunnel:"
+echo "   ssh -N -L 8444:127.0.0.1:8444 -L 8445:127.0.0.1:8445 ${SSH_USER}@${TARGET_HOST}"
+echo "   -> Open http://localhost:8444/ in your local browser (PKI panel uses /api/v1/ca/*)."
 echo "   -> Retrieve your Control Plane Admin Token on the VPS via:"
 echo "      grep ZS_ADMIN_TOKEN .env"
 echo ""
-echo "2. Copy client PKI materials to your laptop (for remote 7-test validation):"
-echo "   scp ${SSH_USER}@${TARGET_HOST}:${REPO_ROOT}/certs/{ca.pem,frontend-service*,orders-service*,payments-service*,attacker*} ./certs/"
+echo "2. Zero-Key-Transfer Workload Onboarding (through SSH tunnel or Cyber-SOC UI):"
+echo "   ZS_ADMIN_TOKEN=<token> python control-plane/zetashield_ctl.py mint-token my-remote-svc"
+echo "   python control-plane/enroll.py --token <JOIN_TOKEN> --ca-url http://127.0.0.1:8445 --out ./certs --name my-remote-svc"
 echo ""
-echo "3. Run the 7-test adversarial suite from your laptop over the internet:"
-echo "   cd mock-apps && ZS_GATEWAY_URL=https://${TARGET_HOST}:8443 python client.py"
+echo "3. Run Remote 6-Pillar Master Verification from your laptop over the internet:"
+echo "   ZS_GATEWAY_URL=https://${TARGET_HOST}:8443 python scripts/verify_enterprise.py --skip-docker"
 echo "======================================================================"

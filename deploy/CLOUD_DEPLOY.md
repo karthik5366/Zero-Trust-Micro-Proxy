@@ -1,6 +1,6 @@
-# ZetaShield V2.2 — Cloud VPS Production Deployment Runbook
+# ZetaShield V2.3 — Cloud VPS Production Deployment Runbook
 
-Deploy ZetaShield off localhost onto any **AWS EC2, DigitalOcean Droplet, Azure VM, Hetzner Cloud, or Oracle Cloud Free Tier** Linux server in minutes—with automatic Cloud SAN certificates, randomized 256-bit cluster secrets, 3-bridge network isolation, and SSH-tunneled Cyber-SOC access.
+Deploy ZetaShield off localhost onto any **AWS EC2, DigitalOcean Droplet, Azure VM, Hetzner Cloud, or Oracle Cloud Free Tier** Linux server in minutes—featuring a **4-container isolated mesh** (`zeta-gateway`, `zeta-ca`, `zeta-orders`, `zeta-payments`), automatic Cloud SAN certificates, randomized 256-bit cluster secrets, and zero-key-transfer remote SVID enrollment.
 
 ---
 
@@ -12,13 +12,14 @@ Configure your Cloud Provider's **Security Group / Cloud Firewall**:
 
 | Port | Protocol | Exposure | Purpose |
 | :--- | :---: | :--- | :--- |
-| **22** | TCP | Admin IP / Open | SSH access & encrypted Control Plane tunnel |
+| **22** | TCP | Admin IP / Open | SSH administration & encrypted Control/CA tunnel |
 | **8443** | TCP | Public / Clients | ZetaShield Zero-Trust mTLS Data Plane ingress |
-| **8444** | TCP | **CLOSED externally** | Control Plane & Cyber-SOC Dashboard (`127.0.0.1:8444` only) |
+| **8444** | TCP | **CLOSED externally** | Control Plane & Cyber-SOC Console (`127.0.0.1:8444` only) |
+| **8445** | TCP | **CLOSED externally** | Micro-CA & Workload Attestation Server (`127.0.0.1:8445` only) |
 | **9091 / 9092** | TCP | **CLOSED externally** | Isolated backend microservices (`internal: true` Docker bridges) |
 
 > [!IMPORTANT]
-> Never expose port `8444`, `9091`, or `9092` directly to `0.0.0.0/0`. In [docker-compose.yml](../docker-compose.yml), port `8444` is bound strictly to `127.0.0.1` and backend services have zero host port mappings.
+> Never expose ports `8444`, `8445`, `9091`, or `9092` directly to `0.0.0.0/0`. In [docker-compose.yml](../docker-compose.yml), ports `8444` and `8445` bind strictly to `127.0.0.1` and backend services expose zero host ports.
 
 ---
 
@@ -38,67 +39,58 @@ bash deploy/vps_setup.sh --ip 203.0.113.10 --domain gateway.example.com --config
 ```
 
 ### What `vps_setup.sh` Automates
-1. Verifies `docker`, `docker compose`, and `openssl`.
-2. Creates `.env` (permissions `0600`) with cryptographically random 32-byte hex values (`openssl rand -hex 32`) for `ZS_HMAC_SECRET` and `ZS_ADMIN_TOKEN` (preserving existing secrets if `.env` already exists).
-3. Issues the Root CA (`certs/ca.pem`) and workload certs (`frontend-service`, `orders-service`, `payments-service`, plus untrusted `attacker.pem` for remote Test 6).
-4. Issues `certs/proxy.pem` with `ZS_EXTRA_SANS="IP:<PUBLIC_IP>[,DNS:<DOMAIN>]"` so strict mTLS hostname/IP verification (`ctx.check_hostname = True`) succeeds over the public internet.
-5. Opt-in UFW lockdown (`--configure-ufw`): allows `22/tcp` and `8443/tcp` while explicitly denying `8444`, `9091`, and `9092`.
-6. Launches the 3-bridge Docker mesh (`docker compose up --build -d`) and runs `verifyaudit` on the SHA-256 ledger.
+1. Verifies `docker`, `docker compose`, `openssl`, and `curl`.
+2. Creates `.env` (permissions `0600`) with cryptographically random 32-byte hex values (`openssl rand -hex 32`) for `ZS_HMAC_SECRET` and `ZS_ADMIN_TOKEN` (preserving existing secrets on re-runs).
+3. Issues Root CA (`certs/ca.pem`), baseline workload certs, `proxy.pem` with `ZS_EXTRA_SANS="IP:<PUBLIC_IP>[,DNS:<DOMAIN>]"`, and untrusted Test 6 `attacker.pem`.
+4. Opt-in UFW lockdown (`--configure-ufw`): allows `22/tcp` and `8443/tcp` while explicitly denying `8444`, `8445`, `9091`, and `9092`.
+5. Launches all 4 containers (`docker compose up --build -d`), runs `verifyaudit`, and verifies `zeta-ca` health at `http://127.0.0.1:8445/ca/v1/health`.
 
 ---
 
-## 3. Open the Cyber-SOC Console Securely via SSH Tunnel
+## 3. Open Cyber-SOC & Micro-CA Console via SSH Tunnel
 
-Because `:8444` listens strictly on loopback inside your VPS, open an encrypted SSH port forward from your laptop:
+Forward Control Plane (`:8444`) and Micro-CA (`:8445`) securely over SSH from your laptop:
 
 ```bash
-ssh -N -L 8444:127.0.0.1:8444 <user>@<VPS_PUBLIC_IP_OR_DOMAIN>
+ssh -N -L 8444:127.0.0.1:8444 -L 8445:127.0.0.1:8445 <user>@<VPS_PUBLIC_IP_OR_DOMAIN>
 ```
 
-Then open **[http://localhost:8444/](http://localhost:8444/)** in your local browser.
-
-Retrieve your randomized admin token on the VPS to unlock Control Plane actions (`Kill-Switch`, `Learning Mode`, and `Interactive Policy Studio`):
-```bash
-grep ZS_ADMIN_TOKEN .env
-```
-Paste that token into the **🔑 TOKEN** box in the top header of the SOC Console.
+* Open **[http://localhost:8444/](http://localhost:8444/)** in your local browser.
+* Paste the randomized admin token from `.env` (`grep ZS_ADMIN_TOKEN .env` on the VPS) into the header **🔑 TOKEN** box.
+* *(Note: Clicking **🔐 PKI & Attestation** inside the SOC UI proxies through `:8444` (`/api/v1/ca/*`), so even a single `:8444` tunnel supports minting tokens in the browser!)*
 
 ---
 
-## 4. Run Remote Adversarial & Red-Team Tests from Your Laptop
+## 4. Zero-Key-Transfer Remote Workload Enrollment (`mint-token` + `enroll.py`)
 
-Copy the client certificates (never copy `ca-key.pem`!) from the VPS to your laptop's `certs/` folder:
+In production, private keys must never be copied across machines. With `zeta-ca` running behind your SSH tunnel:
 
-```bash
-scp <user>@<VPS_PUBLIC_IP>:/path/to/Zero-Trust-Micro-Proxy/certs/{ca.pem,frontend-service*,orders-service*,payments-service*,attacker*} ./certs/
-```
-
-Run the 7-test adversarial matrix and continuous red-team simulator over the live internet:
-
-```bash
-# 7-Test Adversarial Suite against live Cloud VPS
-cd mock-apps
-ZS_GATEWAY_URL=https://<VPS_PUBLIC_IP_OR_DOMAIN>:8443 python client.py
-
-# Continuous Red-Team Telemetry Simulator (watch pulses live in your SSH-tunneled SOC UI)
-python redteam_sim.py --gateway-url https://<VPS_PUBLIC_IP_OR_DOMAIN>:8443 --count 25
-```
+1. **Mint a single-use Bootstrap Join Token** (either in the Cyber-SOC **🔐 PKI & Attestation** modal or CLI):
+   ```bash
+   ZS_ADMIN_TOKEN="<your-token>" python control-plane/zetashield_ctl.py mint-token remote-client --ttl-hours 24
+   ```
+2. **Generate Private Key Locally & Enroll Over the Network** on your remote laptop/VM:
+   ```bash
+   python control-plane/enroll.py \
+     --token zs_join_<64-hex> \
+     --ca-url http://127.0.0.1:8445 \
+     --out ./certs \
+     --name remote-client
+   ```
+   `remote-client-key.pem` never leaves the client machine—only the CSR crosses the wire!
 
 ---
 
-## 5. Cloud Operations: Zero-Downtime Rotation & Policy Updates
+## 5. Run Remote Verification Over the Live Internet
 
-### Live Policy Management
-* Click **Policies & Discovery** in the SSH-tunneled SOC Console to approve Learning Mode discoveries in 1 click or push raw `policy.yaml` changes (persisted via `:rw` volume mount).
-* Or run the CLI remotely through your SSH tunnel:
-  ```bash
-  ZS_ADMIN_TOKEN="<your-token>" python control-plane/zetashield_ctl.py status
-  ZS_ADMIN_TOKEN="<your-token>" python control-plane/zetashield_ctl.py revoke frontend-service
-  ```
+After copying the baseline test client certs (`ca.pem`, `frontend-service*`, `orders-service*`, `payments-service*`, `attacker*` — never `ca-key.pem`!) or enrolling workloads:
 
-### Zero-Downtime X.509 Certificate Rotation on VPS
-Renew certificates on the VPS without dropping active connections:
 ```bash
-bash certs/issue_cert.sh proxy 90
-# ZetaShield's cert-watcher detects the timestamp update and hot-swaps TLSBundle atomically
+# Run the 6-Pillar Enterprise Verifier remotely against your Cloud VPS
+ZS_ADMIN_TOKEN="<your-token>" \
+ZS_GATEWAY_URL=https://<VPS_PUBLIC_IP_OR_DOMAIN>:8443 \
+python scripts/verify_enterprise.py --skip-docker
+
+# Continuous Red-Team Telemetry Simulator
+python mock-apps/redteam_sim.py --gateway-url https://<VPS_PUBLIC_IP_OR_DOMAIN>:8443 --count 25
 ```
