@@ -19,11 +19,13 @@ if sys.platform == "win32":
         pass
 
 CONTROL_URL = os.environ.get("ZS_CONTROL_URL", "http://127.0.0.1:8444")
+CA_URL = os.environ.get("ZS_CA_URL", "http://127.0.0.1:8445")
 ADMIN_TOKEN = os.environ.get("ZS_ADMIN_TOKEN", "zetashield-admin-secret-2026")
 
 
-def _req(path, method="GET", data=None):
-    url = f"{CONTROL_URL}{path}"
+def _req(path, method="GET", data=None, base_url=None):
+    target_base = (base_url or CONTROL_URL).rstrip("/")
+    url = f"{target_base}{path}"
     headers = {
         "Content-Type": "application/json",
         "X-ZetaShield-Admin-Token": ADMIN_TOKEN,
@@ -37,8 +39,8 @@ def _req(path, method="GET", data=None):
         print(f"[ERROR] HTTP {e.code}: {e.read().decode()}")
         sys.exit(1)
     except Exception as e:
-        print(f"[ERROR] Failed to connect to Control Plane at {url}: {e}")
-        print("Ensure the ZetaShield Gateway is running with port 8444 exposed.")
+        print(f"[ERROR] Failed to connect to endpoint at {url}: {e}")
+        print("Ensure the ZetaShield Gateway (:8444) / Micro-CA (:8445) services are running.")
         sys.exit(1)
 
 
@@ -193,6 +195,44 @@ def cmd_approve(identity, path_prefix, methods_csv):
           f"-> {rule.get('PathPrefix') or rule.get('path_prefix')} {rule.get('Methods') or rule.get('methods')}")
 
 
+def cmd_mint_token(service, ttl_hours=24):
+    data = _req("/ca/v1/tokens", method="POST", data={
+        "service": service,
+        "ttl_hours": ttl_hours,
+    }, base_url=CA_URL)
+    tok = data.get("token")
+    svc = data.get("service", service)
+    print("╔════════════════════════════════════════════════════════════════╗")
+    print("║  🎟️ Single-Use Workload Join Token Minted                      ║")
+    print("╚════════════════════════════════════════════════════════════════╝")
+    print(f"  Service   : {svc}")
+    print(f"  SPIFFE ID : {data.get('spiffe_id')}")
+    print(f"  SVID TTL  : {data.get('ttl_hours')}h")
+    print(f"  Token Exp : {data.get('expires_at')}")
+    print(f"  Join Token: {tok}")
+    print("\nRun on the target workload host:")
+    print(f"  python control-plane/enroll.py --token {tok} --ca-url {CA_URL} --out ./certs --name {svc}")
+
+
+def cmd_issued_certs():
+    data = _req("/ca/v1/issued", base_url=CA_URL)
+    records = data.get("issued", [])
+    print(f"ZetaShield Micro-CA Issued SVID Registry ({len(records)} records)")
+    print("-" * 96)
+    print(f"{'SERVICE':<20} | {'TYPE':<9} | {'SERIAL':<18} | {'TTL LEFT':<10} | {'SPIFFE ID'}")
+    print("-" * 96)
+    if not records:
+        print("  (No short-lived SVIDs signed by zeta-ca yet)")
+        return
+    for r in records:
+        rem = int(r.get("ttl_remaining_sec", 0))
+        hrs, rem_s = divmod(rem, 3600)
+        mins = rem_s // 60
+        ttl_str = f"{hrs}h {mins:02d}m" if rem > 0 else "EXPIRED"
+        serial = (r.get("serial", "")[:16] + "..") if len(r.get("serial", "")) > 16 else r.get("serial", "")
+        print(f"{r.get('service', ''):<20} | {r.get('type', ''):<9} | {serial:<18} | {ttl_str:<10} | {r.get('spiffe_id', '')}")
+
+
 def main():
     if len(sys.argv) < 2:
         print("ZetaShield Enterprise Control Plane CLI")
@@ -205,6 +245,8 @@ def main():
         print("  policy-get                          Print the live active policy.yaml from the Gateway")
         print("  policy-push <yaml_file>             Validate, hot-deploy, and persist a local policy YAML file")
         print("  approve <id> <prefix> <methods>     Promote a discovered flow directly into active policy")
+        print("  mint-token <service> [--ttl-hours]  Mint a single-use bootstrap Join Token for zeta-ca")
+        print("  issued-certs                        List short-lived SVIDs issued by the Micro-CA Server")
         print("  verify                              Cryptographically verify SHA-256 ledger integrity")
         print("  rotate-cert <service>               Rotate X.509 certificate on disk for zero-downtime reload")
         sys.exit(0)
@@ -241,6 +283,19 @@ def main():
             print("Usage: python zetashield_ctl.py approve <identity> <path_prefix> <methods_csv>")
             sys.exit(1)
         cmd_approve(sys.argv[2], sys.argv[3], sys.argv[4])
+    elif cmd in ("mint-token", "mint_token"):
+        if len(sys.argv) < 3:
+            print("Usage: python zetashield_ctl.py mint-token <service> [--ttl-hours 24]")
+            sys.exit(1)
+        svc = sys.argv[2]
+        ttl = 24
+        if len(sys.argv) >= 5 and sys.argv[3] in ("--ttl-hours", "--ttl"):
+            ttl = int(sys.argv[4])
+        elif len(sys.argv) == 4 and sys.argv[3].isdigit():
+            ttl = int(sys.argv[3])
+        cmd_mint_token(svc, ttl)
+    elif cmd in ("issued-certs", "issued_certs"):
+        cmd_issued_certs()
     elif cmd == "verify":
         cmd_verify()
     elif cmd in ("rotate-cert", "rotate_cert"):

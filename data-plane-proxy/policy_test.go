@@ -706,3 +706,48 @@ rules:
 		t.Errorf("promoted rule missing after reloading persisted policy from disk")
 	}
 }
+
+func TestControlPlaneMicroCAPassthrough(t *testing.T) {
+	// 1. Live mock CA server
+	mockCA := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/ca/v1/health" {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			_, _ = w.Write([]byte(`{"status":"ok","ca_subject":"ZetaShield Root CA"}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+
+	tempDir := t.TempDir()
+	auditFile := filepath.Join(tempDir, "ca_proxy_audit.log.jsonl")
+	t.Setenv("ZS_CA_SERVER_URL", mockCA.URL)
+	srv := startControlServer(":0", auditFile, tempDir)
+	defer srv.Close()
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/ca/health", nil)
+	rec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected /api/v1/ca/health -> 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "ZetaShield Root CA") {
+		t.Errorf("unexpected CA passthrough response body: %s", rec.Body.String())
+	}
+	if len(rec.Header().Values("Access-Control-Allow-Origin")) != 1 {
+		t.Errorf("expected deduplicated CORS header count 1, got %v", rec.Header().Values("Access-Control-Allow-Origin"))
+	}
+
+	// 2. When CA server is offline -> fail closed cleanly with 503 {"error":"CA server offline"}
+	mockCA.Close()
+	offlineReq := httptest.NewRequest(http.MethodGet, "/api/v1/ca/health", nil)
+	offlineRec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(offlineRec, offlineReq)
+	if offlineRec.Code != http.StatusServiceUnavailable {
+		t.Errorf("expected 503 when CA offline, got %d", offlineRec.Code)
+	}
+	if !strings.Contains(offlineRec.Body.String(), "CA server offline") {
+		t.Errorf("expected 'CA server offline' error JSON, got %s", offlineRec.Body.String())
+	}
+}

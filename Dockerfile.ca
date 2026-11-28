@@ -1,0 +1,13 @@
+# syntax=docker/dockerfile:1
+FROM golang:1.21-alpine AS builder
+WORKDIR /build
+COPY control-plane/ca-server/go.mod ./
+COPY control-plane/ca-server/ ./
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /zeta-ca .
+
+FROM alpine:3.19
+WORKDIR /app
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=builder /zeta-ca /app/zeta-ca
+EXPOSE 8445
+ENTRYPOINT ["/app/zeta-ca"]

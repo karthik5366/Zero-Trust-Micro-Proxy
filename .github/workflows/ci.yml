@@ -9,9 +9,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: data-plane-proxy
     steps:
       - uses: actions/checkout@v4
 
@@ -20,11 +17,26 @@ jobs:
         with:
           go-version: '1.21'
 
-      - name: Vet
+      - name: Vet Data Plane
+        working-directory: data-plane-proxy
         run: go vet ./...
 
-      - name: Build
+      - name: Build Data Plane
+        working-directory: data-plane-proxy
         run: go build ./...
 
-      - name: Test (Race Detector)
+      - name: Test Data Plane (Race Detector)
+        working-directory: data-plane-proxy
+        run: go test -v -race -count=1 ./...
+
+      - name: Vet Micro-CA Server
+        working-directory: control-plane/ca-server
+        run: go vet ./...
+
+      - name: Build Micro-CA Server
+        working-directory: control-plane/ca-server
+        run: go build ./...
+
+      - name: Test Micro-CA Server (Race Detector)
+        working-directory: control-plane/ca-server
         run: go test -v -race -count=1 ./...

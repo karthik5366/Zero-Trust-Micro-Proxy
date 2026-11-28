@@ -920,6 +920,11 @@
       <button class="btn-action" onclick="openDiscoveryModal()">
         🔍 Policies & Discovery (<span id="discoveryCount">0</span>)
       </button>
+
+      <!-- Micro-CA PKI & Attestation Modal Trigger -->
+      <button class="btn-action" onclick="openPkiModal()">
+        🔐 PKI & Attestation
+      </button>
     </div>
   </header>
 
@@ -1285,6 +1290,71 @@
           <div style="display: flex; justify-content: flex-end; gap: 10px;">
             <button class="btn-action" onclick="closeDiscoveryModal()">Cancel</button>
             <button class="btn-approve-rule" onclick="pushLivePolicyYaml()">🚀 Validate & Hot-Deploy</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PKI & Workload Attestation Modal -->
+  <div class="modal-backdrop" id="pkiModal">
+    <div class="modal-card" style="max-width: 820px;">
+      <div class="modal-head">
+        <div>
+          <h3 style="font-size: 15px; font-weight: 700;">Automated Micro-CA & Workload Attestation</h3>
+          <div style="font-size: 11px; color: var(--text-muted);">Single-use Bootstrap Join Tokens & Short-Lived 24h SPIFFE SVIDs (zeta-ca :8445)</div>
+        </div>
+        <button class="btn-action" onclick="closePkiModal()">✕</button>
+      </div>
+      <div class="modal-body" style="max-height: 640px;">
+        <!-- Mint Token Form -->
+        <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px;">
+          <div class="forensic-label" style="margin-bottom: 10px; color: var(--accent-cyan);">
+            Mint Single-Use Bootstrap Join Token
+          </div>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+            <input type="text" id="mintServiceInput" class="search-box" style="flex: 1; min-width: 200px;" placeholder="Service name (e.g. billing-service)" value="billing-service" />
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <span style="font-size: 11px; color: var(--text-secondary);">TTL (hrs):</span>
+              <input type="number" id="mintTtlInput" class="search-box" style="width: 75px;" min="1" max="8760" value="24" />
+            </div>
+            <button class="btn-approve-rule" onclick="mintJoinToken()">🎟️ Mint Join Token</button>
+          </div>
+
+          <div id="mintResultBox" style="display: none; margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+              <span class="forensic-label" style="color: var(--accent-green);">Single-Use Enrollment Command (5m expiry)</span>
+              <button class="btn-action" onclick="copyEnrollCmd()">📋 Copy Command</button>
+            </div>
+            <div class="code-viewer" id="mintEnrollCmd" style="color: #86efac;"></div>
+          </div>
+        </div>
+
+        <!-- Issued SVIDs Table -->
+        <div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+            <div class="forensic-label">Live Issued SVIDs Registry</div>
+            <button class="btn-action" onclick="loadIssuedCerts()">↻ Refresh Registry</button>
+          </div>
+          <div class="audit-table-wrapper" style="max-height: 260px; margin-top: 0;">
+            <table class="audit-table">
+              <thead>
+                <tr>
+                  <th>Service</th>
+                  <th>SPIFFE Identity</th>
+                  <th>Serial</th>
+                  <th>Type</th>
+                  <th>TTL Remaining</th>
+                </tr>
+              </thead>
+              <tbody id="issuedCertsBody">
+                <tr>
+                  <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 24px;">
+                    Click Refresh Registry to fetch Micro-CA issued SVIDs...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
@@ -1983,11 +2053,98 @@
       }
     }
 
+    // 12. PKI & Workload Attestation Modal
+    const pkiModal = document.getElementById('pkiModal');
+
+    function openPkiModal() {
+      pkiModal.classList.add('open');
+      loadIssuedCerts();
+    }
+    function closePkiModal() {
+      pkiModal.classList.remove('open');
+    }
+    function copyEnrollCmd() {
+      const text = document.getElementById('mintEnrollCmd').textContent;
+      navigator.clipboard.writeText(text);
+      showToast('Enrollment command copied to clipboard!');
+    }
+    function formatDurationSec(sec) {
+      if (!sec || sec <= 0) return 'EXPIRED';
+      const hrs = Math.floor(sec / 3600);
+      const mins = Math.floor((sec % 3600) / 60);
+      return `${hrs}h ${String(mins).padStart(2, '0')}m`;
+    }
+
+    async function mintJoinToken() {
+      const svc = (document.getElementById('mintServiceInput').value || '').trim();
+      const ttl = parseInt(document.getElementById('mintTtlInput').value || '24', 10);
+      if (!svc) {
+        showToast('Please enter a service name', false);
+        return;
+      }
+      try {
+        const res = await fetch(`${BASE_URL}/api/v1/ca/tokens`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-ZetaShield-Admin-Token': getAdminToken()
+          },
+          body: JSON.stringify({ service: svc, ttl_hours: ttl })
+        });
+        const data = await res.json();
+        if (res.status === 401) {
+          showToast('401 Unauthorized: Admin Token rejected by Micro-CA!', false);
+          return;
+        }
+        if (!res.ok) {
+          showToast(`Mint failed: ${data.error || res.status}`, false);
+          return;
+        }
+        const cmd = `python control-plane/enroll.py --token ${data.token} --out ./certs --name ${data.service}`;
+        document.getElementById('mintEnrollCmd').textContent = cmd;
+        document.getElementById('mintResultBox').style.display = 'block';
+        showToast(`Minted single-use Join Token for ${data.service}`);
+      } catch (err) {
+        showToast('Failed to contact Micro-CA via Gateway: ' + err, false);
+      }
+    }
+
+    async function loadIssuedCerts() {
+      const tbody = document.getElementById('issuedCertsBody');
+      try {
+        const res = await fetch(`${BASE_URL}/api/v1/ca/issued`, {
+          headers: { 'X-ZetaShield-Admin-Token': getAdminToken() }
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--accent-red);padding:20px;">${escapeHtml(data.error || 'Error loading registry')}</td></tr>`;
+          return;
+        }
+        const rows = data.issued || [];
+        if (rows.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:24px;">No SVIDs signed by zeta-ca yet. Mint a token above to enroll a workload.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = rows.map(r => `
+          <tr>
+            <td><strong>${escapeHtml(r.service)}</strong></td>
+            <td style="font-family:var(--font-mono);color:var(--accent-cyan);">${escapeHtml(r.spiffe_id)}</td>
+            <td style="font-family:var(--font-mono);color:var(--text-muted);" title="${escapeHtml(r.serial)}">${escapeHtml((r.serial || '').substring(0, 14))}...</td>
+            <td><span class="pill ${r.type === 'renewal' ? 'pill-control' : 'pill-allow'}">${escapeHtml(r.type || 'bootstrap')}</span></td>
+            <td style="font-family:var(--font-mono);color:var(--accent-green);">${formatDurationSec(r.ttl_remaining_sec)}</td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--accent-red);padding:20px;">CA server unreachable: ${escapeHtml(err)}</td></tr>`;
+      }
+    }
+
     // Close modals on Esc
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         closeForensicModal();
         closeDiscoveryModal();
+        closePkiModal();
       }
     });
 

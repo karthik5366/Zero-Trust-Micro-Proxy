@@ -7,6 +7,8 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -454,6 +456,31 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 			"rules_count": len(updated.Rules),
 		})
 	})
+
+	// 5d. Micro-CA Server Passthrough Proxy (/api/v1/ca/* -> ZS_CA_SERVER_URL/ca/v1/*)
+	caServerURL := getEnv("ZS_CA_SERVER_URL", "http://127.0.0.1:8445")
+	if caTarget, err := url.Parse(caServerURL); err == nil && caTarget.Host != "" {
+		caProxy := httputil.NewSingleHostReverseProxy(caTarget)
+		origDirector := caProxy.Director
+		caProxy.Director = func(req *http.Request) {
+			origDirector(req)
+			subPath := strings.TrimPrefix(req.URL.Path, "/api/v1/ca/")
+			req.URL.Path = "/ca/v1/" + subPath
+			req.URL.RawPath = ""
+			req.Host = caTarget.Host
+		}
+		caProxy.ModifyResponse = func(resp *http.Response) error {
+			// Prevent duplicate CORS headers alongside outer enableCORS middleware
+			resp.Header.Del("Access-Control-Allow-Origin")
+			resp.Header.Del("Access-Control-Allow-Methods")
+			resp.Header.Del("Access-Control-Allow-Headers")
+			return nil
+		}
+		caProxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
+			writeJSONError(w, http.StatusServiceUnavailable, "CA server offline")
+		}
+		mux.Handle("/api/v1/ca/", caProxy)
+	}
 
 	// 6. Embedded SOC Telemetry Dashboard File Server
 	fileServer := http.FileServer(http.Dir(dashboardDir))

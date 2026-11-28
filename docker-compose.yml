@@ -28,13 +28,36 @@ services:
       - ZS_ADMIN_TOKEN=${ZS_ADMIN_TOKEN:-zetashield-admin-secret-2026}
       - ZS_DEFAULT_RATE_LIMIT=${ZS_DEFAULT_RATE_LIMIT:-5000}
       - ZS_DEFAULT_BURST=${ZS_DEFAULT_BURST:-1000}
+      - ZS_CA_SERVER_URL=http://ca-server:8445
     networks:
       - zeta-ingress-net
       - zeta-orders-net
       - zeta-payments-net
+      - zeta-ca-net
     depends_on:
       - orders
       - payments
+
+  ca-server:
+    build:
+      context: .
+      dockerfile: Dockerfile.ca
+    container_name: zeta-ca
+    restart: unless-stopped
+    security_opt:
+      - "no-new-privileges:true"
+    ports:
+      - "127.0.0.1:8445:8445"  # Micro-CA & Workload Attestation API (Loopback Only)
+    volumes:
+      - ./certs:/etc/zetashield/certs:ro
+    environment:
+      - ZS_CA_LISTEN_ADDR=:8445
+      - ZS_CA_CERT_PATH=/etc/zetashield/certs/ca.pem
+      - ZS_CA_KEY_PATH=/etc/zetashield/certs/ca-key.pem
+      - ZS_ADMIN_TOKEN=${ZS_ADMIN_TOKEN:-zetashield-admin-secret-2026}
+      - ZS_GATEWAY_CONTROL_URL=http://gateway:8444
+    networks:
+      - zeta-ca-net
 
   orders:
     build:
@@ -77,3 +100,5 @@ networks:
   zeta-payments-net:
     driver: bridge
     internal: true
+  zeta-ca-net:
+    driver: bridge
