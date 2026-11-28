@@ -26,6 +26,8 @@ services:
       - ZS_DASHBOARD_DIR=/app/dashboard
       - ZS_HMAC_SECRET=${ZS_HMAC_SECRET:-zetashield-hop2-cluster-secret-2026}
       - ZS_ADMIN_TOKEN=${ZS_ADMIN_TOKEN:-zetashield-admin-secret-2026}
+      - ZS_DEFAULT_RATE_LIMIT=${ZS_DEFAULT_RATE_LIMIT:-5000}
+      - ZS_DEFAULT_BURST=${ZS_DEFAULT_BURST:-1000}
     networks:
       - zeta-ingress-net
       - zeta-orders-net

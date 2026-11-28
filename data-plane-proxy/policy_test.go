@@ -2,7 +2,15 @@ package main
 
 import (
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
+	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -392,36 +400,122 @@ func TestControlPlaneAdminTokenAuth(t *testing.T) {
 	dynamicRevoked.Delete("spiffe://zetashield.local/ns/default/sa/frontend-service")
 }
 
-func TestAtomicTLSBundleReload(t *testing.T) {
-	certPath := "../certs/proxy.pem"
-	keyPath := "../certs/proxy-key.pem"
-	caPath := "../certs/ca.pem"
+func generateEphemeralTestCerts(t *testing.T, dir string) (certPath, keyPath, caPath string) {
+	t.Helper()
 
-	// 1. Test load valid bundle
-	bundle, err := loadTLSBundle(certPath, keyPath, caPath)
+	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		t.Fatalf("loadTLSBundle failed on valid certs: %v", err)
+		t.Fatalf("failed to generate ephemeral CA key: %v", err)
 	}
-	if bundle == nil || bundle.CAPool == nil {
+	caSerial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 62))
+	caTmpl := &x509.Certificate{
+		SerialNumber:          caSerial,
+		Subject:               pkix.Name{CommonName: "ZetaShield Ephemeral Test CA"},
+		NotBefore:             time.Now().Add(-1 * time.Minute),
+		NotAfter:              time.Now().Add(24 * time.Hour),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, &caKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatalf("failed to create ephemeral CA cert: %v", err)
+	}
+	caCert, _ := x509.ParseCertificate(caDER)
+
+	caPath = filepath.Join(dir, "ca.pem")
+	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})
+	if err := os.WriteFile(caPath, caPEM, 0644); err != nil {
+		t.Fatalf("failed to write ephemeral ca.pem: %v", err)
+	}
+
+	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("failed to generate ephemeral leaf key: %v", err)
+	}
+	leafSerial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 62))
+	leafTmpl := &x509.Certificate{
+		SerialNumber: leafSerial,
+		Subject:      pkix.Name{CommonName: "proxy"},
+		NotBefore:    time.Now().Add(-1 * time.Minute),
+		NotAfter:     time.Now().Add(24 * time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
+		DNSNames:     []string{"localhost", "zeta-gateway"},
+		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+	}
+	leafDER, err := x509.CreateCertificate(rand.Reader, leafTmpl, caCert, &leafKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatalf("failed to sign ephemeral leaf cert: %v", err)
+	}
+
+	certPath = filepath.Join(dir, "proxy.pem")
+	leafPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leafDER})
+	if err := os.WriteFile(certPath, leafPEM, 0644); err != nil {
+		t.Fatalf("failed to write ephemeral proxy.pem: %v", err)
+	}
+
+	keyDER, err := x509.MarshalECPrivateKey(leafKey)
+	if err != nil {
+		t.Fatalf("failed to marshal ephemeral leaf key: %v", err)
+	}
+	keyPath = filepath.Join(dir, "proxy-key.pem")
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+	if err := os.WriteFile(keyPath, keyPEM, 0600); err != nil {
+		t.Fatalf("failed to write ephemeral proxy-key.pem: %v", err)
+	}
+
+	return certPath, keyPath, caPath
+}
+
+func TestAtomicTLSBundleReload(t *testing.T) {
+	tempDir := t.TempDir()
+	certPath, keyPath, caPath := generateEphemeralTestCerts(t, tempDir)
+	defer activeTLSBundle.Store(nil)
+
+	// 1. Test load valid ephemeral bundle (100% independent of ../certs/)
+	bundle1, err := loadTLSBundle(certPath, keyPath, caPath)
+	if err != nil {
+		t.Fatalf("loadTLSBundle failed on valid ephemeral certs: %v", err)
+	}
+	if bundle1 == nil || bundle1.CAPool == nil {
 		t.Fatalf("expected non-nil bundle and CAPool")
 	}
 
-	// 2. Test atomic swap
-	activeTLSBundle.Store(bundle)
-	loaded := activeTLSBundle.Load()
-	if loaded != bundle {
-		t.Errorf("atomic.Pointer mismatch on TLSBundle swap")
+	// 2. Test initial atomic swap
+	activeTLSBundle.Store(bundle1)
+	if loaded := activeTLSBundle.Load(); loaded != bundle1 {
+		t.Errorf("atomic.Pointer mismatch on initial TLSBundle store")
 	}
 
-	// 3. Test failure on non-existent file
-	_, err = loadTLSBundle("non-existent-cert.pem", keyPath, caPath)
-	if err == nil {
+	// 3. Rotate/rewrite a second valid ephemeral cert into tempDir and atomically reload
+	certPath2, keyPath2, caPath2 := generateEphemeralTestCerts(t, tempDir)
+	bundle2, err := loadTLSBundle(certPath2, keyPath2, caPath2)
+	if err != nil {
+		t.Fatalf("loadTLSBundle failed on rotated ephemeral certs: %v", err)
+	}
+	activeTLSBundle.Store(bundle2)
+	if loaded := activeTLSBundle.Load(); loaded != bundle2 || loaded == bundle1 {
+		t.Errorf("expected activeTLSBundle to update atomically to rotated bundle2")
+	}
+
+	// 4. Corrupt cert file on disk -> error returned, previous activeTLSBundle remains intact
+	if err := os.WriteFile(certPath2, []byte("-----BEGIN CERTIFICATE-----\ncorrupted\n"), 0644); err != nil {
+		t.Fatalf("failed to write corrupt cert: %v", err)
+	}
+	if _, err := loadTLSBundle(certPath2, keyPath2, caPath2); err == nil {
+		t.Errorf("expected error when loading corrupted cert, got nil")
+	}
+	if activeTLSBundle.Load() != bundle2 {
+		t.Errorf("activeTLSBundle should remain intact (bundle2) when candidate load fails")
+	}
+
+	// 5. Missing file -> error returned, activeTLSBundle remains intact
+	if _, err := loadTLSBundle(filepath.Join(tempDir, "missing.pem"), keyPath2, caPath2); err == nil {
 		t.Errorf("expected error on non-existent cert, got nil")
 	}
-
-	// Ensure active bundle remains intact despite failed candidate load
-	if activeTLSBundle.Load() != bundle {
-		t.Errorf("activeTLSBundle should remain untouched when a candidate load fails")
+	if activeTLSBundle.Load() != bundle2 {
+		t.Errorf("activeTLSBundle should remain untouched when a candidate file is missing")
 	}
 }
 
