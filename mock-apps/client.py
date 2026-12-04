@@ -56,7 +56,7 @@ def make_request(test_name, method, path, cert_file, key_file):
 
 def main():
     print("=" * 60)
-    print("ZetaShield V1.0 — 7-Test Adversarial Demo Suite")
+    print("ZetaShield V2.3 — 7-Test Adversarial Demo Suite")
     print("=" * 60)
 
     # 1. Authorized Access

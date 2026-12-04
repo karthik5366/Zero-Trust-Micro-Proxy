@@ -21,7 +21,7 @@ func getEnv(key, fallback string) string {
 
 func main() {
 	fmt.Println("╔══════════════════════════════════════════════════════════╗")
-	fmt.Println("║  ZetaShield V2.2 — Micro-CA & Workload Attestation (PKI) ║")
+	fmt.Println("║  ZetaShield V2.3 — Micro-CA & Workload Attestation (PKI) ║")
 	fmt.Println("╠══════════════════════════════════════════════════════════╣")
 	fmt.Println("║  Mode      : Pure-Go Zero-Dependency SPIFFE CA           ║")
 	fmt.Println("║  Security  : Single-Use Join Tokens + CSR Anti-Spoofing  ║")

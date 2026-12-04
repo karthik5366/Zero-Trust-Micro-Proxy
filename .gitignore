@@ -43,3 +43,6 @@ certs/*.csr
 certs/*.srl
 certs/san.cnf
 certs/cert-details.txt
+
+# Local archived Review 2 deliverables and screenshots
+Old Backup/

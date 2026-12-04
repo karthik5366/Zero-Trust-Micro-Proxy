@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ZetaShield V2.0 — Capstone Review 2 Visual Presentation Kit</title>
+  <title>ZetaShield V2.3 Enterprise — Capstone Review 3 Visual Deck</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -59,11 +59,11 @@
     }
     button:hover { background: #334155; border-color: var(--primary); color: #fff; }
     .counter { font-size: 0.85rem; color: var(--muted); min-width: 70px; text-align: center; }
-    
+
     main {
       flex: 1;
       display: grid;
-      grid-template-columns: 1fr 420px;
+      grid-template-columns: 1fr 430px;
       overflow: hidden;
     }
     .image-stage {
@@ -100,7 +100,7 @@
     }
     .slide-meta { margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
     .slide-num { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--primary); font-weight: 700; }
-    .slide-title { font-size: 1.1rem; font-weight: 700; margin-top: 4px; color: #fff; }
+    .slide-title { font-size: 1.08rem; font-weight: 700; margin-top: 4px; color: #fff; }
     .section-title { font-size: 0.75rem; text-transform: uppercase; color: var(--muted); letter-spacing: 0.05em; margin: 16px 0 6px 0; font-weight: 700; }
     .script-box {
       background: rgba(15, 23, 42, 0.7);
@@ -138,7 +138,7 @@
       left: 0;
       font-weight: bold;
     }
-    
+
     footer {
       background: var(--bg);
       border-top: 1px solid var(--border);
@@ -167,17 +167,16 @@
   </style>
 </head>
 <body>
-
   <header>
     <div class="title-group">
-      <h1>ZetaShield V2.0 — Capstone Review 2 Visual Deck</h1>
-      <p>Polisetti Hari Sri Raj Karthik (23BCY10308) · Department of Cyber Security & Digital Forensics</p>
+      <h1>ZetaShield V2.3 Enterprise — Capstone Phase II (Review 3) Visual Deck</h1>
+      <p>Polisetti Hari Sri Raj Karthik (23BCY10308) · Group 39 · School of Computing Science &amp; Engineering, VIT Bhopal</p>
     </div>
     <div class="controls">
       <span class="badge">Use Left / Right Arrows</span>
-      <button id="prevBtn" onclick="prevSlide()">◀ Previous</button>
+      <button id="prevBtn" onclick="prevSlide()">← Previous</button>
       <span class="counter" id="counter">1 / 14</span>
-      <button id="nextBtn" onclick="nextSlide()">Next ▶</button>
+      <button id="nextBtn" onclick="nextSlide()">Next →</button>
     </div>
   </header>
 
@@ -185,142 +184,138 @@
     <div class="image-stage">
       <img id="mainImage" src="01_Problem_Flat_Network_vs_Zero_Trust.png" alt="Slide Diagram" onclick="toggleZoom()">
     </div>
-    <div class="notes-pane" id="notesPane">
-      <!-- Dynamic Notes -->
-    </div>
+    <div class="notes-pane" id="notesPane"></div>
   </main>
 
-  <footer id="thumbBar">
-    <!-- Dynamic Thumbnails -->
-  </footer>
+  <footer id="thumbBar"></footer>
 
   <script>
     const slides = [
       {
         num: "01",
         file: "01_Problem_Flat_Network_vs_Zero_Trust.png",
-        title: "The Problem — Flat Networks vs. Zero-Trust Micro-Segmentation",
-        script: "Respected panel, traditional perimeter firewalls operate at Layer 3 and Layer 4, leaving internal networks completely 'flat'. As shown on the left, once an attacker compromises an edge service, they can move laterally across internal subnets without further authentication, accessing sensitive databases like Payments. OWASP classifies this as Broken Access Control—the #1 web threat. ZetaShield, shown on the right, enforces NIST SP 800-207 Zero-Trust micro-segmentation: every caller must present an mTLS cryptographic identity, and unregistered callers are dropped at the TLS handshake.",
-        trapQ: "Why can't iptables or standard firewalls solve this?",
-        trapA: "IP addresses are dynamic in containerized fleets, and Layer-4 firewalls cannot inspect HTTP paths or verbs. An attacker on an allowed IP can still issue malicious POST or DELETE calls. ZetaShield enforces Layer-7 identity and path-level policies.",
-        points: ["OWASP #1 Broken Access Control mitigated", "NIST SP 800-207 Zero-Trust Architecture", "Cryptographic isolation stops lateral movement at Layer 7"]
+        title: "Problem — Flat Networks vs. ZetaShield V2.3 Zero-Trust Mesh",
+        script: "Traditional perimeter firewalls guard Layers 3 and 4, leaving internal service traffic flat. Once an edge node is compromised, attackers pivot laterally across internal APIs (OWASP #1 Broken Access Control). ZetaShield V2.3 enforces NIST SP 800-207 at Layer 7 using CA-issued SPIFFE SVIDs, 4-bridge kernel isolation, Hop-2 HMAC authentication, and deny-by-default PBAC.",
+        trapQ: "Why can't basic firewalls or Docker subnets alone prevent lateral movement?",
+        trapA: "Container IPs churn dynamically and L3/L4 firewalls cannot inspect HTTP methods or paths—nor distinguish spoofed headers from cryptographic SPIFFE identities.",
+        points: ["Mitigates OWASP #1 Broken Access Control & NIST SP 800-207", "495 TLS_REJECT drops untrusted handshakes", "4-Bridge containment + Hop-2 HMAC stops direct bypasses"]
       },
       {
         num: "02",
         file: "02_System_Context_and_Threat_Boundary.png",
-        title: "System Context & STRIDE Threat Boundary Decomposition",
-        script: "This diagram establishes our formal STRIDE threat boundaries. Zone 0 comprises untrusted client callers. Zone 1 is the ZetaShield Gateway running on port 8443, which acts as the single fail-closed enforcement point. It terminates TLS, parses X.509 certificates against our Root CA, extracts SPIFFE IDs from Subject Alternative Names, and evaluates deny-by-default policy rules. Only verified requests enter Zone 2, our isolated Docker backend fleet.",
-        trapQ: "What happens if the gateway crashes?",
-        trapA: "The system is fail-closed. If the gateway process is unreachable, the TCP port refuses connections. Failure is never permission.",
-        points: ["Zone 0: Untrusted Client perimeter (Host network)", "Zone 1: ZetaShield Gateway (mTLS :8443 fail-closed gate)", "Zone 2: Protected Backend fleet on internal network"]
+        title: "Dual-Plane System Context & STRIDE Threat Boundaries",
+        script: "Zone 0 represents untrusted ingress callers on :8443. Zone 1 separates our pure-Go Data Plane (:8443), Loopback Control Plane + Cyber-SOC Console (:8444), and isolated Micro-CA (:8445). Administrative APIs require constant-time X-ZetaShield-Admin-Token authentication over SSH tunnels in cloud deployments.",
+        trapQ: "What happens if the gateway or a backend fails?",
+        trapA: "Strictly fail-closed: dead backends return controlled 503 with an ERROR audit block, and if the gateway process stops, the ingress TCP port refuses connections.",
+        points: ["Public Ingress (:8443) vs. Loopback Control/CA (:8444/:8445)", "Subtle ConstantTimeCompare Admin Auth", "Non-blocking SHA-256 ledger + SSE stream"]
       },
       {
         num: "03",
         file: "03_Network_Topology_and_Docker_Isolation.png",
-        title: "Network Topology & Containerized Isolation Boundary",
-        script: "Addressing the feedback from Review 1 requesting an isolated, deployable solution: we engineered complete network containment using a custom Docker bridge network (zeta-net on subnet 172.28.0.0/16). The ZetaShield Gateway is the only container with a host-mapped port (8443). The backend containers—Orders on 9091 and Payments on 9092—bind strictly internally with zero published host ports. As highlighted in red, if an attacker on the host machine attempts 'curl localhost:9091', the OS kernel returns 'Connection Refused' immediately.",
-        trapQ: "Can an attacker on the host reach backends via container IP?",
-        trapA: "In Docker bridge networks on Linux/production hosts, the bridge subnet is isolated via iptables rules unless explicitly routed. In production, we place backends in an internal VPC private subnet.",
-        points: ["Docker bridge network: zeta-net (172.28.0.0/16)", "Port 8443 is the ONLY host-accessible port", "Direct host-to-backend bypass returns Connection Refused"]
+        title: "4-Container / 4-Bridge Docker Network Isolation",
+        script: "In V2.3 we partition workloads across 4 containers and 4 isolated bridges: zeta-ingress-net, zeta-ca-net, zeta-orders-net (internal), and zeta-payments-net (internal). Backends publish zero host ports and cannot even resolve one another across DNS. Direct internal calls without X-ZetaShield-Signature return 401 Unauthorized.",
+        trapQ: "Why enforce Hop-2 HMAC signatures if the backend bridge is already internal?",
+        trapA: "Defense in depth: even a compromised container inside the same network namespace receives 401 Unauthorized unless the request carries a valid HMAC-SHA256 signature from zeta-gateway.",
+        points: ["4 Isolated Bridges (internal: true on backend zones)", "Zero published backend ports (9091/9092 refused from host)", "Verified North-South + East-West isolation in Pillar 2"]
       },
       {
         num: "04",
         file: "04_End_to_End_2Hop_Gateway_Architecture.png",
-        title: "End-to-End 2-Hop Consolidated Gateway Architecture",
-        script: "In Review 1, our V0.1 architecture used a 4-hop sidecar mesh modeled after Istio. The panel rightfully noted that 4 hops added over 4 milliseconds of latency and excessive memory overhead. In V2.0, we consolidated this into an optimized 2-hop gateway: Hop 1 is mTLS from caller to gateway, where identity and policies are evaluated; Hop 2 is high-speed plain HTTP over the isolated Docker bridge. This reduced latency overhead by over 80% down to just 0.60 milliseconds.",
-        trapQ: "Why plain HTTP on Hop 2?",
-        trapA: "Because Hop 2 executes entirely within the isolated Docker bridge network (zeta-net) where no external traffic can enter. Running double-TLS inside an isolated bridge wastes CPU cycles without adding security.",
-        points: ["Consolidated from 4-hop sidecar down to 2-hop gateway", "Over 80% reduction in latency overhead", "Hop 1 mTLS termination + Hop 2 isolated HTTP delivery"]
+        title: "Consolidated 2-Hop Data Plane + Out-of-Band Micro-CA",
+        script: "Instead of running heavyweight Envoy sidecars per container across 4 proxy hops (>4-15ms overhead), ZetaShield isolates certificate enrollment out-of-band on zeta-ca (:8445) and enforces full L7 policy in a 2-hop Go hub at ~0.478ms sequential overhead and 4,625 RPS under 50 concurrent workers.",
+        trapQ: "Does adding Micro-CA slow down individual API requests?",
+        trapA: "No—SVID enrollment runs out-of-band once per 24h on :8445. Hot-path mTLS verification on :8443 checks cached in-memory X.509 roots in microseconds.",
+        points: ["Out-of-band zeta-ca adds zero hot-path proxy latency", "~0.478ms sequential tax (20% faster than V1.0)", "Zero sidecar RAM bloat outside Kubernetes"]
       },
       {
         num: "05",
         file: "05_mTLS_Handshake_and_SPIFFE_SAN_Extraction.png",
-        title: "Cryptographic Authentication — mTLS & SPIFFE SAN Extraction",
-        script: "Identity in ZetaShield is not a spoofable HTTP header like X-User-ID. We follow the production SPIFFE standard used by CNCF projects like Istio and SPIRE. During the TLS handshake, our gateway validates the client's X.509 certificate against our trusted Root CA (ca.pem). We extract the URI from the Subject Alternative Name extension: spiffe://zetashield.local/ns/default/sa/frontend-service. If an attacker creates a self-signed cert with that same URI, the handshake drops immediately because the Issuer CA is untrusted.",
-        trapQ: "What prevents certificate theft or replay?",
-        trapA: "TLS 1.3 requires proving possession of the private key via the CertificateVerify signature during the handshake. Stolen public certificates are useless without the private key.",
-        points: ["X.509 Subject Alternative Name (SAN) URI extraction", "Mutual TLS handshake with ClientAuth RequireAndVerify", "Untrusted Root CA causes immediate TLS_REJECT"]
+        title: "Cryptographic Identity — mTLS, SPIFFE SANs & 495 TLS_REJECT",
+        script: "Every request undergoes RequireAndVerifyClientCert via GetConfigForClient, extracting the unforgeable SPIFFE URI from X.509 SANs. V2.3 adds tlsErrorLogWriter to eliminate 'invisible TLS attacks' by recording HTTP 495 TLS_REJECT live in the ledger, while Proxy Director strips untrusted caller headers before signing Hop-2.",
+        trapQ: "What stops a rogue client from putting frontend-service's SPIFFE URI into a CSR?",
+        trapA: "zeta-ca verifies CSR Proof-of-Possession, then completely ignores CSR Subject, URIs, and DNSNames—stamping only the server-attested SPIFFE identity bound to the single-use Join Token.",
+        points: ["GetConfigForClient hot-swaps x509 bundles atomically", "495 TLS_REJECT visibility in audit ledger & SOC UI", "Local-only CSR private keys (never transmitted)"]
       },
       {
         num: "06",
         file: "06_PBAC_Policy_Evaluation_Flowchart.png",
-        title: "Policy Engine — Deny-by-Default Evaluation Flowchart",
-        script: "Our policy engine follows strict Policy-Based Access Control (PBAC) with a deny-by-default invariant. When a request arrives with a verified SPIFFE ID, the engine checks: First, does a rule exist for this identity? Second, does the requested URI match the configured path_prefix using longest-prefix matching? Third, is the HTTP verb in the allowed methods list? If all three match, it forwards the request with 200 OK. If any condition fails, it drops down to 403 Forbidden. There are zero implicit permissions.",
-        trapQ: "How are path wildcards evaluated?",
-        trapA: "We perform deterministic prefix matching (strings.HasPrefix). Longest-prefix matching ensures that more specific route rules take precedence over broader ones.",
-        points: ["Strict Deny-by-Default fallback", "Identity + Path Prefix + HTTP Method validation", "Zero implicit permissions in the policy engine"]
+        title: "5-Checkpoint Zero-Trust L7 Request Pipeline",
+        script: "Authorized mTLS connections traverse 5 sequential checks: (1) SPIFFE SAN extraction, (2) L7 path traversal validation rejecting '..', '\\', '%2e%2e', '\\x00' and sibling prefixes (/orders-secret), (3) sub-ms sync.Map Kill-Switch, (4) lock-free PBAC / Learning Mode discovery, and (5) per-identity token-bucket rate limiter (429).",
+        trapQ: "What happens in Learning Mode if an identity is revoked or tries path traversal?",
+        trapA: "Both remain strictly blocked (403 for revoked, 400 for unsafe paths) even when Learning Mode is active—security invariants never fail open.",
+        points: ["Segment-boundary matching stops /orders-secret bypasses", "Kill-Switch quarantine enforced in <1ms across workers", "SHADOW_DENY captures unmapped flows safely"]
       },
       {
         num: "07",
         file: "07_Hot_Reload_Engine_State_Machine.png",
-        title: "Zero-Downtime Policy Hot-Reload Architecture",
-        script: "ZetaShield supports live policy hot-reloading without dropping active TCP connections or restarting containers. A dedicated background goroutine polls the policy.yaml modification timestamp every 1 second. When changes occur, it parses the YAML and performs an atomic in-memory swap under a write lock (policyMu.Lock()), which is held for less than 0.05 milliseconds. Concurrent requests continue reading via read locks (RLock()). In our live demo, editing the policy takes effect in under 1 second.",
-        trapQ: "Does hot-reloading cause request race conditions?",
-        trapA: "No. Go's sync.RWMutex guarantees that any in-flight request either completes with the old policy struct or waits microseconds for the write-lock swap and evaluates against the new policy.",
-        points: ["1-second ticker polling os.Stat ModTime", "sync.RWMutex write lock held < 0.05ms", "Instant access revocation without container restart"]
+        title: "Lock-Free atomic.Pointer Engine & Interactive Policy Studio",
+        script: "Workers evaluate immutable GatewaySnapshot pointers via sync/atomic.Pointer with zero lock contention. Operators hot-deploy edited YAML (POST /api/v1/policy) or approve Learning Mode discoveries in 1 click (/approve). Malformed policies fail closed with 400 retaining active rules; valid ones swap atomically and persist via os.WriteFile.",
+        trapQ: "Why use atomic.Pointer + os.WriteFile instead of sync.RWMutex + atomic os.Rename?",
+        trapA: "atomic.Pointer removes read-side lock contention completely (~10us eval), and Docker single-file :rw bind mounts fail with EBUSY/EXDEV on os.Rename, whereas serialized os.WriteFile persists cleanly and updates watcher modTime.",
+        points: ["Zero read-side lock contention across goroutines", "Fail-closed validation preserves valid live snapshots", "Policy Studio tabs: Discovery 1-Click Approve + Live Editor"]
       },
       {
         num: "08",
         file: "08_Request_Lifecycle_Sequence_Diagram.png",
-        title: "Request Lifecycle — Detailed UML Sequence Diagram",
-        script: "This sequence diagram traces the complete 9-step request lifecycle. Steps 1 and 2 negotiate mTLS. Step 3 dispatches the HTTP request. Step 4 and 5 evaluate PBAC rules in-memory. Steps 6 and 7 reverse-proxy the request to the internal backend and receive the response. Step 8 returns the payload to the caller. Crucially, Step 9 asynchronously writes an immutable event to audit.log.jsonl, ensuring forensic traceability without blocking the response pipeline.",
-        trapQ: "Why is audit logging asynchronous?",
-        trapA: "Flushing logs synchronously to disk adds disk I/O latency to the request critical path. Asynchronous channel-based logging preserves our 0.60ms sub-millisecond latency SLA.",
-        points: ["9-step chronological packet flow", "mTLS handshake -> PBAC engine -> Reverse Proxy", "Non-blocking JSONL audit log dispatch"]
+        title: "Micro-CA Workload Attestation & Request Sequence",
+        script: "Operators mint 5-minute single-use Join Tokens via SOC UI or zetashield_ctl.py. enroll.py generates the RSA private key locally, posts the CSR to :8445, and zeta-ca atomically deletes the token inside a mutex BEFORE CSR signing so parallel replay attacks return 401. SVID renewals query :8444 and block revoked identities with 403.",
+        trapQ: "What happens if 10 concurrent threads replay the same Join Token simultaneously?",
+        trapA: "Mutex synchronization burns the token on the first reader before parsing/signing—proven under Go -race in ca_test.go (exact result: 1 x 200 OK, 9 x 401 Unauthorized).",
+        points: ["Private key never leaves workload host", "Pre-sign atomic token burn blocks race replays", "Revocation-gated SVID renewal (403 Forbidden)"]
       },
       {
         num: "09",
         file: "09_The_7_Test_Adversarial_Suite_Matrix.png",
-        title: "Deterministic Security Verification — 7-Test Adversarial Suite",
-        script: "To empirically prove our security guarantees, we built an automated 7-test adversarial suite: Test 1 verifies legitimate authorized proxying (200 OK). Test 2 confirms anonymous connections are rejected at the TLS layer. Test 3 validates deny-by-default when an authorized user targets an unconfigured path (403 Forbidden). Test 4 proves micro-segmentation blocks lateral movement from Orders to Payments (403 Forbidden). Test 5 confirms own-domain access (200 OK). Test 6 verifies forged certificates with untrusted CAs are rejected. Test 7 verifies fail-closed resiliency against a dead backend (503 Service Unavailable). All 7 tests pass deterministically in 0.42 seconds.",
-        trapQ: "How does Test 7 verify a dead backend?",
-        trapA: "The policy routes /inventory/ to http://dead-host:9099. When the gateway fails to connect, it fails closed with HTTP 503 instead of crashing or leaking raw stack traces.",
-        points: ["100% deterministic pass rate across 7 attack scenarios", "Verifies 200, TLS_REJECT, 403 Forbidden, and 503 Service Unavailable", "Executes in 0.42 seconds via client.py"]
+        title: "1-Command 6-Pillar Enterprise Security Verifier",
+        script: "Running 'make verify-all' executes scripts/verify_enterprise.py to prove all 6 security pillars deterministically: (1) 7-test mTLS/PBAC matrix, (2) 3-layer isolation + Hop-2 401, (3) Micro-CA enrollment + replay 401, (4) Control auth 401 + Kill-Switch, (5) Learning Mode discovery + Enforce rollback, and (6) SHA-256 chain attestation.",
+        trapQ: "Can this suite verify live Cloud VPS deployments remotely?",
+        trapA: "Yes—running verify_enterprise.py --skip-docker over HTTPS :8443 + SSH tunnel (:8444/:8445) passed Pillars 1, 3, 4, 5, and 6 on our live AWS EC2 instance.",
+        points: ["Deterministic 7-test vector: [200, TLS_REJECT, 403, 403, 200, TLS_REJECT, 503]", "Dual-module GitHub Actions CI passes with -race", "Validates both local 4-container mesh & AWS EC2"]
       },
       {
         num: "10",
         file: "10_Forensic_Audit_Log_JSONL_Architecture.png",
-        title: "Forensic Audit Logging — Structured JSONL Anatomy",
-        script: "Every access decision is recorded in an append-only JSONL audit ledger. Each record captures the UTC timestamp, source IP, authenticated SPIFFE identity, target backend, HTTP method, path, status code, decision, and explicit forensic reason—such as lateral_movement_blocked. This satisfies NIST SP 800-53 AU-2 and AU-3 audit compliance and gives security teams immediate non-repudiation telemetry.",
-        trapQ: "Can an attacker modify the audit logs?",
-        trapA: "The logs are mounted to a dedicated host volume and opened with O_APPEND | O_CREATE. In production, these streams are forwarded immediately via syslog/Fluentd to a remote SIEM.",
-        points: ["Conforms to NIST SP 800-53 (AU-2/AU-3) standards", "Explicit forensic denial reason on every rejected request", "Append-only O_APPEND file descriptor"]
+        title: "Tamper-Evident 13-Field SHA-256 Hash-Chained Audit Ledger",
+        script: "Every request decision is chained sequentially into audit.log.jsonl from GenesisHash using SHA-256 over the 13-field schema and prev_hash. On restart, NewAuditLogger scans the tail block so the chain resumes cleanly without forking. Mutating 1 byte is immediately flagged by cmd/verifyaudit and the live Cyber-SOC header badge.",
+        trapQ: "How does asynchronous logging avoid losing chain integrity under burst traffic?",
+        trapA: "A 10,000-entry channel feeds a dedicated worker goroutine serialized by mu sync.Mutex, batch-flushing to disk cleanly and draining gracefully on SIGTERM/Shutdown.",
+        points: ["13-field forensic JSONL schema + prev_hash/entry_hash", "Startup tail recovery verified across restarts (203+ blocks)", "Click any block in Cyber-SOC UI for Forensic Modal inspection"]
       },
       {
         num: "11",
         file: "11_Latency_Overhead_Benchmark_Comparison.png",
-        title: "Empirical Performance — Latency Overhead Benchmark",
-        script: "We benchmarked 500 sequential requests comparing a direct unprotected backend against the ZetaShield Gateway. The unprotected baseline ran at ~0.75 ms P50. Through ZetaShield, P50 latency was ~1.35 ms. This demonstrates that full mTLS termination, X.509 SAN extraction, in-memory PBAC evaluation, reverse proxying, and audit logging adds only ~0.60 milliseconds of overhead—a sub-millisecond enforcement tax that is completely imperceptible to microservice workloads.",
-        trapQ: "What makes up the 0.60ms latency tax?",
-        trapA: "~0.28ms for TLS handshake and crypto verification, ~0.08ms for SAN parsing, ~0.04ms for in-memory PBAC map check, and ~0.20ms for reverse proxy TCP forward and audit log write.",
-        points: ["500 sequential benchmark requests", "Direct Backend: ~0.75 ms P50 vs. ZetaShield: ~1.35 ms P50", "Total Security Tax: ~0.60 ms (sub-millisecond)"]
+        title: "Empirical Performance Benchmarks (Concurrent & Sequential)",
+        script: "We measured real concurrency in cmd/loadtest against ThreadingHTTPServer backends: under 50 workers / 2,000 requests, ZetaShield sustained 4,625.1 RPS with 0% errors and +1.915ms concurrent P50 overhead (Direct: 7,518.3 RPS / 3.74ms P50). Across 500 sequential calls, median overhead dropped 20% to ~0.478ms.",
+        trapQ: "Why was your Cyber-SOC Mean Latency card showing spikes earlier in V2.1?",
+        trapA: "Dead-backend 503 TCP timeout stalls (seconds long) previously averaged into mean latency. We fixed updateRollingLatency() to average the last 30 verified 200 OK ALLOW calls cleanly.",
+        points: ["4,625.1 RPS @ 50 workers, 100.00% 200 OK, 0 errors", "~0.478ms sequential P50 enforcement tax", "~10us atomic PBAC rule evaluation"]
       },
       {
         num: "12",
-        file: "12_Design_Evolution_V01_to_V20.png",
-        title: "Systematic Engineering Evolution (V0.1 → V1.0 → V2.0)",
-        script: "This timeline demonstrates our iterative engineering discipline. In Review 1, the panel provided two primary critiques: first, that a 4-hop sidecar was too complex and slow; second, that the solution needed containerized deployability and automated verification. In V1.0, we consolidated the data plane into a 2-hop Go gateway. In V2.0, we containerized the entire mesh with Docker bridge isolation, implemented zero-downtime hot-reloading, and validated the system with our 7-test adversarial suite.",
-        trapQ: "Why didn't you stay with a sidecar pattern?",
-        trapA: "Sidecars make sense when you have Kubernetes managing lifecycle. For standalone or edge microservices, a consolidated gateway provides identical Zero-Trust guarantees with 50% fewer network hops.",
-        points: ["Directly addresses Review 1 academic panel critiques", "V0.1 Sidecar -> V1.0 Consolidated -> V2.0 Containerized Mesh", "Production-ready release milestone"]
+        file: "12_Design_Evolution_V01_to_V23.png",
+        title: "Architectural Evolution Timeline (V0.1 -> V2.3 Enterprise)",
+        script: "V0.1 (Review 1) was a 4-hop sidecar prototype (>15ms). V1.0-V2.0 (Review 2) consolidated into a 2-hop Docker mesh with hot-reload (~0.60ms). V2.1-V2.2 added lock-free snapshots, 4-bridge HMAC isolation, SHA-256 hash chaining, Cyber-SOC Policy Studio, and AWS Cloud kit. V2.3 (Review 3) added pure-Go zeta-ca Micro-CA and the 6-pillar master verifier.",
+        trapQ: "Why build the Cyber-SOC Console in vanilla HTML5/SSE instead of React + WebSockets?",
+        trapA: "Zero npm/Node dependencies keep the gateway container under ~15-20MB, eliminate frontend build/supply-chain bloat, and work identically over single-port SSH tunnels.",
+        points: ["Every Phase I & Phase II critique resolved in code", "Tag v2.3-enterprise synced on GitHub Actions CI", "Live AWS EC2 ap-south-1 verification completed"]
       },
       {
         num: "13",
         file: "13_Go_Gateway_Concurrency_and_Internals.png",
-        title: "Go Data Plane Gateway — Concurrency & Internal Pipeline",
-        script: "The gateway engine is implemented in Go for memory safety and concurrency. We utilize crypto/tls.Listen configured with RequireAndVerifyClientCert. Each TCP connection spawns a lightweight Go goroutine (~2KB memory). We use a sync.RWMutex where read locks allow thousands of concurrent policy evaluations without lock contention, while write locks during hot-reloads execute in microseconds. Persistent HTTP transport pools eliminate socket churn.",
-        trapQ: "Why Go instead of Rust or C++?",
-        trapA: "Go is the industry standard for cloud-native network proxies (Docker, Kubernetes, Traefik). Its standard library crypto/tls and net/http packages are hardened, battle-tested, and garbage-collected.",
-        points: ["Lightweight Goroutine per connection (~2KB overhead)", "sync.RWMutex allows thousands of concurrent lock-free reads", "Persistent http.Transport connection pooling"]
+        title: "Dual-Module Pure-Go Concurrency & Race-Safety Internals",
+        script: "Both pure-Go modules pass 'go test -race -count=1 ./...' with zero races (data-plane-proxy: ~2.3s, ca-server: ~5.2s). Data plane requests run on lightweight goroutines reading atomic pointers with a shared 256-idle http.Transport pool, while drop-safe subscriber channels keep slow browsers from stalling proxy throughput.",
+        trapQ: "How are unit tests in CI self-contained without checking private keys into Git?",
+        trapA: "TestAtomicTLSBundleReload and ca_test.go synthesize ephemeral ECDSA P-256/RSA x509 CA + leaf bundles inside t.TempDir() at test runtime.",
+        points: ["0 third-party dependencies in control-plane/ca-server", "Drop-safe SSE fan-out subscribers protect gateway latency", "Ephemeral t.TempDir() PKI fixtures in CI"]
       },
       {
         num: "14",
         file: "14_Live_Demo_Execution_Playbook.png",
-        title: "Live Demonstration Playbook — 4-Step Execution Flow",
-        script: "Our live demonstration follows four distinct verification milestones: Step 1 executes 'docker compose up -d' to launch the isolated mesh in seconds. Step 2 attempts 'curl localhost:9091' from the host to prove that backends are physically unroutable. Step 3 demonstrates hot-reloading by commenting out a rule in policy.docker.yaml and proving instant 403 enforcement without container restart. Step 4 inspects 'tail -n 5 audit.log.jsonl' to display the forensic reason for rejection.",
-        trapQ: "How long does the entire demo take?",
-        trapA: "Less than 2 minutes. The containers boot in under 5 seconds, and the test suite executes in 0.42 seconds.",
-        points: ["Step 1: One-command launch via Docker Compose", "Step 2: Proof of physical container isolation", "Step 3: Instant policy hot-reload flex", "Step 4: Non-repudiation forensic audit verification"]
+        title: "Review 3 Live Demo & AWS EC2 Execution Playbook",
+        script: "Our Review 3 demonstration covers 4 verified steps: (1) boot the 4-container mesh (make up) and confirm Go -race checks, (2) run make verify-all to prove all 6 pillars deterministically, (3) trigger Policy Studio discovery/approval, live Micro-CA enrollment, and 1-click Kill-Switch in Cyber-SOC, and (4) review live AWS EC2 SSH-tunneled proof.",
+        trapQ: "How are ports 8444 and 8445 protected when running publicly on AWS EC2?",
+        trapA: "In docker-compose.yml, 8444 and 8445 bind exclusively to 127.0.0.1 and are denied externally by UFW and AWS Security Group; operators tunnel them cleanly over authenticated SSH.",
+        points: ["Single-command local setup (make certs && make up)", "6-pillar automated verification in seconds", "Production Cloud bootstrapper deploy/vps_setup.sh"]
       }
     ];
 
@@ -339,26 +334,25 @@
 
       notesEl.innerHTML = `
         <div class="slide-meta">
-          <div class="slide-num">Diagram ${s.num} of 14</div>
+          <div class="slide-num">Diagram ${s.num} of 14 (Review 3 / V2.3)</div>
           <div class="slide-title">${s.title}</div>
         </div>
 
-        <div class="section-title">⏱ 30-Second Speaking Script</div>
+        <div class="section-title">30-Second Speaking Script</div>
         <div class="script-box">"${s.script}"</div>
 
-        <div class="section-title">⚡ Potential Panel Trap Question</div>
+        <div class="section-title">Potential Panel Trap Question</div>
         <div class="trap-box">
           <div class="trap-q">Q: ${s.trapQ}</div>
           <div class="trap-a"><strong>Ans:</strong> ${s.trapA}</div>
         </div>
 
-        <div class="section-title">📌 Key Takeaways to Point Out</div>
+        <div class="section-title">Key Takeaways to Point Out</div>
         <ul class="key-points">
           ${s.points.map(p => `<li>${p}</li>`).join("")}
         </ul>
       `;
 
-      // Update thumbnails
       document.querySelectorAll(".thumb-btn").forEach((btn, i) => {
         btn.classList.toggle("active", i === index);
       });
@@ -374,22 +368,19 @@
       imgEl.classList.toggle("zoomed");
     }
 
-    // Keyboard navigation
     window.addEventListener("keydown", (e) => {
       if (e.key === "ArrowRight" || e.key === " ") nextSlide();
       else if (e.key === "ArrowLeft") prevSlide();
     });
 
-    // Build bottom thumb bar
     slides.forEach((s, i) => {
       const btn = document.createElement("button");
       btn.className = `thumb-btn ${i === 0 ? "active" : ""}`;
-      btn.textContent = `${s.num}: ${s.title.split("—")[0].trim().substring(0, 22)}...`;
+      btn.textContent = `${s.num}: ${s.title.split("—")[0].trim().substring(0, 22)}`;
       btn.onclick = () => renderSlide(i);
       thumbBar.appendChild(btn);
     });
 
-    // Initial render
     renderSlide(0);
   </script>
 </body>

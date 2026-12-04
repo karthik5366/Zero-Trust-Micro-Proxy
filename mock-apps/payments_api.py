@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""payments-api — protected backend service (V2.2 Hardened & Multi-Threaded)
+"""payments-api — protected backend service (V2.3 Hardened & Multi-Threaded)
 Binds to 127.0.0.1:9092 by default, or configurable via BIND_HOST and PORT.
 Uses ThreadingHTTPServer with request_queue_size=128 for high-concurrency tests.
 Enforces Hop-2 HMAC signature verification when ZS_HMAC_SECRET is set."""

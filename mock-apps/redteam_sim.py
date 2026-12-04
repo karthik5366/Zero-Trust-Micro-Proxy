@@ -175,7 +175,7 @@ def main():
     certs_dir = resolve_certs_dir(args.certs_dir)
 
     print(f"\n{BOLD}{CYAN}╔══════════════════════════════════════════════════════════════════════════╗{RESET}")
-    print(f"{BOLD}{CYAN}║     ZetaShield V2.1 — Continuous Red-Team & Telemetry Simulator          ║{RESET}")
+    print(f"{BOLD}{CYAN}║     ZetaShield V2.3 — Continuous Red-Team & Telemetry Simulator          ║{RESET}")
     print(f"{BOLD}{CYAN}╚══════════════════════════════════════════════════════════════════════════╝{RESET}")
     print(f"  Target Gateway : {BOLD}{args.gateway_url}{RESET}")
     print(f"  Certificates   : {certs_dir}")

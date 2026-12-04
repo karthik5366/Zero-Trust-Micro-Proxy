@@ -139,7 +139,7 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 		}
 
 		resp := map[string]any{
-			"version":            "2.2-enterprise",
+			"version":            "2.3-enterprise",
 			"uptime_sec":         int(time.Since(controlStartTime).Seconds()),
 			"mode":               mode,
 			"metrics":            globalAuditLogger.GetMetrics(),

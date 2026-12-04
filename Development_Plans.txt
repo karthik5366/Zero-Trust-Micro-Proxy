@@ -1,1 +1,26 @@
-for ideas , plans .
+ZetaShield Engineering & Capstone Roadmap Tracker
+=================================================
+
+Completed Milestones
+--------------------
+[x] V0.1 (Review 1): Initial 4-hop sidecar prototype & Python/SQLite control stub (>15ms latency)
+[x] V1.0 (Interim): Consolidated 2-hop pure-Go reverse proxy, mTLS & SPIFFE SAN extraction (~0.60ms)
+[x] V2.0 (Review 2 / Phase 1): Docker Compose mesh (zeta-net), os.Stat policy hot-reload, 7-test suite
+[x] V2.1–V2.2: 4-Bridge network isolation, Hop-2 HMAC signing, lock-free atomic.Pointer snapshots,
+    SHA-256 hash-chained audit ledger (verifyaudit), :8444 Control Plane + Cyber-SOC UI + Policy Studio,
+    concurrent loadtest harness (4,625.1 RPS @ 50 workers, 0 errors), Cloud VPS setup kit
+[x] V2.3 Enterprise (Review 3 / Phase II Review 1):
+    - Pure-Go stdlib Micro-CA & Workload Attestation Server (zeta-ca :8445)
+    - Single-use 256-bit Bootstrap Join Tokens with atomic pre-sign burn + CSR SAN anti-spoofing
+    - Revocation-aware SVID renewal guard (/ca/v1/renew -> 403 Forbidden)
+    - Zero-key-transfer local CSR enrollment client (control-plane/enroll.py)
+    - Cyber-SOC PKI & Attestation Studio proxied over /api/v1/ca/*
+    - 1-Command 6-Pillar Master Security Verifier (scripts/verify_enterprise.py)
+    - Dual-module GitHub Actions CI verified under Go -race detector + AWS EC2 deployment proof
+
+Future Post-Capstone Backlog (V3.0+)
+------------------------------------
+[ ] Dynamic data-driven SVG topology in Cyber-SOC console (rendered live from /api/v1/status)
+[ ] Persistent kill-switch revocations & Micro-CA issued SVID registry on disk
+[ ] Timestamped Hop-2 HMAC anti-replay window + per-rule rate limiting + Prometheus /metrics
+[ ] Single static Go enrollment/daemon binary (zeta-enroll --daemon) & ghcr.io multi-arch releases

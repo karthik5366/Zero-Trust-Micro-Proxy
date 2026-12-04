@@ -175,7 +175,7 @@ func startCertWatcher(certPath, keyPath, caPath string) {
 
 func main() {
 	fmt.Println("╔══════════════════════════════════════════════════════╗")
-	fmt.Println("║  ZetaShield V2.1 — Hardened Zero-Trust Data Plane    ║")
+	fmt.Println("║  ZetaShield V2.3 — Hardened Zero-Trust Data Plane    ║")
 	fmt.Println("╠══════════════════════════════════════════════════════╣")
 	fmt.Println("║  mTLS      : STRICT (x509 client verification)       ║")
 	fmt.Println("║  Identity  : SPIFFE SAN (unforgeable cryptographic)  ║")

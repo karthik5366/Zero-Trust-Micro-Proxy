@@ -1,4 +1,4 @@
-// cmd/loadtest/main.go — ZetaShield V2.2 Concurrent Stress Benchmark
+// cmd/loadtest/main.go — ZetaShield V2.3 Concurrent Stress Benchmark
 //
 // Measures real multi-worker throughput (RPS) and tail latency (P50 / P95 / P99):
 //
@@ -210,7 +210,7 @@ func main() {
 	directClient := newDirectClient(*concurrency)
 	gatewayClient := newMTLSClient(*concurrency)
 
-	fmt.Printf("ZetaShield V2.2 — Concurrent Stress Benchmark (%d requests, %d workers)\n", *totalReqs, *concurrency)
+	fmt.Printf("ZetaShield V2.3 — Concurrent Stress Benchmark (%d requests, %d workers)\n", *totalReqs, *concurrency)
 	fmt.Printf("Direct URL:  %s\n", *directURL)
 	fmt.Printf("Gateway URL: %s\n\n", *gwURL)
 

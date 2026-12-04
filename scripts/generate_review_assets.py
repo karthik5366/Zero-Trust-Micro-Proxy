@@ -1,771 +1,677 @@
+#!/usr/bin/env python3
+"""scripts/generate_review_assets.py — ZetaShield V2.3 Enterprise (Review 3)
+Generates all 14 publication-grade presentation diagrams inside review-assets/.
+Portable across Windows/Linux/macOS using repository-relative paths."""
+
 import os
-import shutil
 import matplotlib
-matplotlib.use('Agg')
+
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 
-# Output directory in Zero-Trust-Micro-Proxy
-OUT_DIR = r"C:\Users\karth\Downloads\Projects\Zero-Trust-Micro-Proxy\review-assets"
-CEREBRO_MIRROR = r"C:\Users\karth\Downloads\Projects\MPOnline\Cerebro\review-assets\zetashield"
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+OUT_DIR = os.path.join(REPO_ROOT, "review-assets")
 os.makedirs(OUT_DIR, exist_ok=True)
-os.makedirs(CEREBRO_MIRROR, exist_ok=True)
+
 
 def setup_canvas(title, subtitle=None, figsize=(14, 7.5), dpi=220):
     fig, ax = plt.subplots(figsize=figsize, dpi=dpi)
-    fig.patch.set_facecolor('#f8fafc')
-    ax.set_facecolor('#f8fafc')
+    fig.patch.set_facecolor("#f8fafc")
+    ax.set_facecolor("#f8fafc")
     ax.set_xlim(0, 100)
     ax.set_ylim(0, 100)
-    ax.axis('off')
-
-    # Header Bar
-    ax.text(50, 96, title, ha='center', va='center', fontsize=17, fontweight='bold', color='#0f172a')
+    ax.axis("off")
+    ax.text(50, 96, title, ha="center", va="center", fontsize=16.5, fontweight="bold", color="#0f172a")
     if subtitle:
-        ax.text(50, 91.5, subtitle, ha='center', va='center', fontsize=11.5, color='#475569')
-    
+        ax.text(50, 91.5, subtitle, ha="center", va="center", fontsize=11, color="#475569")
     return fig, ax
 
-def draw_box(ax, x, y, w, h, title, subtitle=None, lines=None, 
-             bg_color="#e2e8f0", border_color="#64748b", text_color="#0f172a", 
-             title_size=12, sub_size=10, lw=2.0, corner_rad=1.5):
-    rect = patches.FancyBboxPatch((x, y), w, h, boxstyle=f"round,pad=0.5,rounding_size={corner_rad}",
-                                  linewidth=lw, edgecolor=border_color, facecolor=bg_color)
+
+def draw_box(
+    ax, x, y, w, h, title, subtitle=None, lines=None,
+    bg_color="#e2e8f0", border_color="#64748b", text_color="#0f172a",
+    title_size=11.5, sub_size=9.5, lw=2.0, corner_rad=1.5
+):
+    rect = patches.FancyBboxPatch(
+        (x, y), w, h,
+        boxstyle=f"round,pad=0.5,rounding_size={corner_rad}",
+        linewidth=lw, edgecolor=border_color, facecolor=bg_color
+    )
     ax.add_patch(rect)
-    
+
     if lines:
-        ax.text(x + w/2, y + h - 4, title, ha="center", va="top", fontsize=title_size, fontweight="bold", color=text_color)
-        curr_y = y + h - 8.5
+        ax.text(x + w / 2, y + h - 3.8, title, ha="center", va="top",
+                fontsize=title_size, fontweight="bold", color=text_color)
+        curr_y = y + h - 8.8
         for line in lines:
-            ax.text(x + 2, curr_y, line, ha="left", va="top", fontsize=sub_size, color=text_color)
+            ax.text(x + 1.8, curr_y, line, ha="left", va="top", fontsize=sub_size, color=text_color)
             curr_y -= 4.2
     elif subtitle:
-        ax.text(x + w/2, y + h*0.62, title, ha="center", va="center", fontsize=title_size, fontweight="bold", color=text_color)
-        ax.text(x + w/2, y + h*0.35, subtitle, ha="center", va="center", fontsize=sub_size, color=text_color)
+        ax.text(x + w / 2, y + h * 0.64, title, ha="center", va="center",
+                fontsize=title_size, fontweight="bold", color=text_color)
+        ax.text(x + w / 2, y + h * 0.32, subtitle, ha="center", va="center",
+                fontsize=sub_size, color=text_color)
     else:
-        ax.text(x + w/2, y + h/2, title, ha="center", va="center", fontsize=title_size, fontweight="bold", color=text_color)
+        ax.text(x + w / 2, y + h / 2, title, ha="center", va="center",
+                fontsize=title_size, fontweight="bold", color=text_color)
 
-def draw_arrow(ax, x1, y1, x2, y2, label=None, color="#2563eb", lw=2.5, style="->", rad=0.0, ls="-", label_size=10):
-    connectionstyle = f"arc3,rad={rad}" if rad != 0 else "arc3"
-    ax.annotate("", xy=(x2, y2), xytext=(x1, y1),
-                arrowprops=dict(arrowstyle=style, linestyle=ls, color=color, lw=lw, connectionstyle=connectionstyle))
+
+def draw_arrow(ax, x1, y1, x2, y2, label=None, color="#2563eb", lw=2.4,
+               style="->", rad=0.0, ls="-", label_size=9.5):
+    conn = f"arc3,rad={rad}" if rad != 0 else "arc3"
+    ax.annotate(
+        "", xy=(x2, y2), xytext=(x1, y1),
+        arrowprops=dict(arrowstyle=style, linestyle=ls, color=color, lw=lw, connectionstyle=conn)
+    )
     if label:
-        mx, my = (x1 + x2)/2, (y1 + y2)/2
-        ax.text(mx, my + 1.2, label, ha="center", va="bottom", fontsize=label_size, fontweight="bold", color="#1e293b",
-                bbox=dict(boxstyle="round,pad=0.25", facecolor="#ffffff", edgecolor="#cbd5e1", lw=1.2, alpha=0.98))
+        mx, my = (x1 + x2) / 2, (y1 + y2) / 2
+        ax.text(
+            mx, my + 1.2, label, ha="center", va="bottom",
+            fontsize=label_size, fontweight="bold", color="#1e293b",
+            bbox=dict(boxstyle="round,pad=0.22", facecolor="#ffffff", edgecolor="#cbd5e1", lw=1.1, alpha=0.98)
+        )
 
-# ==============================================================================
-# 01: Flat Network vs Zero-Trust Micro-Segmentation
-# ==============================================================================
+
+def save_fig(filename):
+    out_file = os.path.join(OUT_DIR, filename)
+    plt.tight_layout()
+    plt.savefig(out_file, dpi=220)
+    plt.close()
+    print(f"Generated {filename}")
+
+
+# 01: Flat Network vs ZetaShield V2.3 Enterprise
 def render_01():
     fig, ax = setup_canvas(
-        "01: The Problem — Flat Perimeter Networks vs. Zero-Trust Micro-Segmentation",
-        "Demonstrating Unrestricted Lateral Movement vs. Cryptographic L7 Isolation (OWASP #1 Broken Access Control)"
+        "01: Flat Perimeter Networks vs. ZetaShield V2.3 Zero-Trust Mesh",
+        "Eliminating East-West Lateral Movement via mTLS SPIFFE IDs, 4-Bridge Isolation & Hop-2 HMAC"
     )
-
-    # Left: Flat Network
-    border_flat = patches.FancyBboxPatch((3, 6), 44, 80, boxstyle="round,pad=0.8,rounding_size=2.0",
-                                         lw=2.5, ls="--", edgecolor="#dc2626", facecolor="#fef2f2")
-    ax.add_patch(border_flat)
-    ax.text(25, 82, "TRADITIONAL FLAT NETWORK (Perimeter L3/L4 Firewall)", ha="center", va="center", fontsize=11.5, fontweight="bold", color="#b91c1c")
-    ax.text(25, 78, "Hard Outer Shell, Completely Soft Interior", ha="center", va="center", fontsize=10, color="#7f1d1d")
+    flat = patches.FancyBboxPatch((3, 6), 44, 80, boxstyle="round,pad=0.8,rounding_size=2.0",
+                                  lw=2.5, ls="--", edgecolor="#dc2626", facecolor="#fef2f2")
+    ax.add_patch(flat)
+    ax.text(25, 82, "TRADITIONAL FLAT NETWORK (L3/L4 Perimeter)", ha="center", va="center",
+            fontsize=11.5, fontweight="bold", color="#b91c1c")
+    ax.text(25, 78, "Hard Outer Shell, Completely Soft Interior", ha="center", va="center",
+            fontsize=9.5, color="#7f1d1d")
 
     draw_box(ax, 7, 58, 16, 14, "Ingress Edge", "Public Facing", bg_color="#ffedd5", border_color="#f97316")
-    draw_box(ax, 28, 58, 16, 14, "Orders API", "10.0.1.5 (Plain HTTP)", bg_color="#ffedd5", border_color="#f97316")
-    draw_box(ax, 28, 20, 16, 14, "Payments API", "10.0.1.8 (Crown Jewel)", bg_color="#fee2e2", border_color="#ef4444")
-    draw_box(ax, 7, 20, 16, 14, "Attacker / Pod", "Compromised Service", bg_color="#fecaca", border_color="#dc2626")
+    draw_box(ax, 28, 58, 16, 14, "Orders API", "Exposed Subnet\nNo Caller Auth", bg_color="#ffedd5", border_color="#f97316")
+    draw_box(ax, 28, 20, 16, 14, "Payments API", "Crown Jewel\nTrusted Flat LAN", bg_color="#fee2e2", border_color="#ef4444")
+    draw_box(ax, 7, 20, 16, 14, "Compromised Pod", "Stolen API Key\nor Spoofed Header", bg_color="#fecaca", border_color="#dc2626")
 
-    draw_arrow(ax, 23, 65, 28, 65, "Legit HTTP", color="#f97316")
-    draw_arrow(ax, 23, 27, 28, 27, "CRITICAL: Lateral Jump", color="#dc2626", lw=3.2)
-    draw_arrow(ax, 15, 34, 30, 58, "Exploit Jump", color="#dc2626", lw=2.5, rad=0.2)
-    ax.text(25, 11, "✕ No Internal Authentication: Once inside, attacker accesses all databases", ha="center", va="center", fontsize=9.5, fontweight="bold", color="#dc2626")
+    draw_arrow(ax, 23, 65, 28, 65, "Plain HTTP", color="#f97316")
+    draw_arrow(ax, 23, 27, 28, 27, "Lateral Exfiltration", color="#dc2626", lw=3.0)
+    draw_arrow(ax, 15, 34, 30, 58, "Pivot Attack", color="#dc2626", lw=2.4, rad=0.2)
+    ax.text(25, 11, "[RISK] Once inside perimeter, attackers pivot freely across all services",
+            ha="center", va="center", fontsize=9.3, fontweight="bold", color="#dc2626")
 
-    # Right: ZetaShield Zero-Trust
-    border_zt = patches.FancyBboxPatch((53, 6), 44, 80, boxstyle="round,pad=0.8,rounding_size=2.0",
-                                       lw=2.5, ls="--", edgecolor="#059669", facecolor="#ecfdf5")
-    ax.add_patch(border_zt)
-    ax.text(75, 82, "ZETASHIELD ARCHITECTURE (Zero-Trust Micro-Segmentation)", ha="center", va="center", fontsize=11.5, fontweight="bold", color="#047857")
-    ax.text(75, 78, "Never Trust, Always Verify: Identity at Layer 7", ha="center", va="center", fontsize=10, color="#065f46")
+    zt = patches.FancyBboxPatch((53, 6), 44, 80, boxstyle="round,pad=0.8,rounding_size=2.0",
+                                lw=2.5, ls="--", edgecolor="#059669", facecolor="#ecfdf5")
+    ax.add_patch(zt)
+    ax.text(75, 82, "ZETASHIELD V2.3 ENTERPRISE (NIST SP 800-207)", ha="center", va="center",
+            fontsize=11.5, fontweight="bold", color="#047857")
+    ax.text(75, 78, "Micro-CA + Lock-Free PBAC + 4-Bridge Containment", ha="center", va="center",
+            fontsize=9.5, color="#065f46")
 
-    draw_box(ax, 56, 58, 14, 14, "Frontend", "SPIFFE mTLS Cert", bg_color="#e0f2fe", border_color="#0284c7")
-    draw_box(ax, 72, 45, 18, 24, "ZetaShield\nGateway", "mTLS + PBAC Engine\nDeny-by-Default", bg_color="#a7f3d0", border_color="#059669", title_size=13)
-    draw_box(ax, 82, 68, 13, 11, "Orders API", "Isolated Bridge", bg_color="#ffedd5", border_color="#f97316")
-    draw_box(ax, 82, 34, 13, 11, "Payments API", "Isolated Bridge", bg_color="#ffedd5", border_color="#f97316")
-    draw_box(ax, 56, 20, 14, 14, "Attacker / Pod", "Compromised Node", bg_color="#fecaca", border_color="#dc2626")
+    draw_box(ax, 55.5, 58, 15, 14, "Enrolled SVID", "24h SPIFFE Cert\n(zeta-ca :8445)", bg_color="#e0f2fe", border_color="#0284c7", title_size=11)
+    draw_box(ax, 72.5, 44, 15, 26, "zeta-gateway", "mTLS :8443\nAtomic PBAC\nHop-2 HMAC\nSHA-256 Chain", bg_color="#a7f3d0", border_color="#059669", title_size=11.5)
+    draw_box(ax, 84, 67, 11.5, 11, "orders", "orders-net\nHMAC Verify", bg_color="#ffedd5", border_color="#f97316", title_size=10, sub_size=8.2)
+    draw_box(ax, 84, 34, 11.5, 11, "payments", "pay-net\nHMAC Verify", bg_color="#ffedd5", border_color="#f97316", title_size=10, sub_size=8.2)
+    draw_box(ax, 55.5, 20, 15, 14, "Attacker / Spoof", "No Cert or\nRevoked Identity", bg_color="#fecaca", border_color="#dc2626", title_size=10.5)
 
-    draw_arrow(ax, 70, 65, 72, 60, "mTLS + SPIFFE", color="#0284c7", lw=2.5)
-    draw_arrow(ax, 90, 57, 88, 68, "ALLOW (200)", color="#059669", lw=2.5)
-    draw_arrow(ax, 70, 27, 74, 45, "No Root CA Cert", color="#dc2626", lw=3.0)
-    ax.text(76, 28, "✕ TLS Handshake Drop", color="#dc2626", fontweight="bold", fontsize=10, bbox=dict(facecolor="#ffffff", edgecolor="#dc2626", boxstyle="round,pad=0.2"))
-    ax.text(75, 11, "✔ Cryptographic Boundary: Unregistered services are physically unreachable", ha="center", va="center", fontsize=9.5, fontweight="bold", color="#047857")
+    draw_arrow(ax, 70.5, 64, 72.5, 60, "mTLS", color="#0284c7", lw=2.4)
+    draw_arrow(ax, 87.5, 60, 89.5, 67, "HMAC", color="#059669", lw=2.2)
+    draw_arrow(ax, 70.5, 27, 74, 44, "495 TLS Drop", color="#dc2626", lw=2.8)
+    ax.text(75, 11, "[SAFE] Zero host ports on backends; unsigned direct calls return 401",
+            ha="center", va="center", fontsize=9.3, fontweight="bold", color="#047857")
+    save_fig("01_Problem_Flat_Network_vs_Zero_Trust.png")
 
-    out_file = os.path.join(OUT_DIR, "01_Problem_Flat_Network_vs_Zero_Trust.png")
-    plt.tight_layout()
-    plt.savefig(out_file, dpi=220)
-    plt.close()
-    print("Generated 01")
 
-# ==============================================================================
-# 02: System Context & Threat Boundary
-# ==============================================================================
+# 02: System Context & STRIDE Threat Boundaries
 def render_02():
     fig, ax = setup_canvas(
-        "02: System Context & STRIDE Threat Boundary Decomposition",
-        "Demarcation of Untrusted Perimeter, Cryptographic Enforcement Gate, and Isolated Workload Fleet"
+        "02: System Context & Dual-Plane Threat Boundaries (V2.3)",
+        "Strict Separation: Untrusted Data Ingress (:8443), Loopback Control/CA (:8444/:8445), Internal Bridges"
     )
+    z0 = patches.FancyBboxPatch((3, 8), 23, 78, boxstyle="round,pad=0.8,rounding_size=1.5",
+                                lw=2.0, ls=":", edgecolor="#94a3b8", facecolor="#f1f5f9")
+    ax.add_patch(z0)
+    ax.text(14.5, 82, "ZONE 0: UNTRUSTED CALLERS", ha="center", va="center", fontsize=10.5, fontweight="bold", color="#475569")
+    draw_box(ax, 5, 58, 19, 17, "Legitimate Workloads", "frontend/orders/payments\nor enroll.py 24h SVIDs", bg_color="#e0f2fe", border_color="#0284c7", title_size=10.5, sub_size=8.8)
+    draw_box(ax, 5, 35, 19, 17, "Adversaries (T1-T7)", "No Cert / Forged CA\nPath Traversal / DoS", bg_color="#fee2e2", border_color="#ef4444", title_size=10.5, sub_size=8.8)
+    draw_box(ax, 5, 12, 19, 17, "SSH / Admin Tunnel", "127.0.0.1:8444 & :8445\nX-ZetaShield-Admin-Token", bg_color="#fef3c7", border_color="#f59e0b", title_size=10.5, sub_size=8.8)
 
-    # Perimeter Zones
-    zone0 = patches.FancyBboxPatch((3, 8), 24, 78, boxstyle="round,pad=0.8,rounding_size=1.5",
-                                   lw=2.0, ls=":", edgecolor="#94a3b8", facecolor="#f1f5f9")
-    ax.add_patch(zone0)
-    ax.text(15, 82, "ZONE 0: UNTRUSTED CLIENTS", ha="center", va="center", fontsize=11, fontweight="bold", color="#475569")
-    ax.text(15, 78, "(Host Network / Edge Callers)", ha="center", va="center", fontsize=9.5, color="#64748b")
+    z1 = patches.FancyBboxPatch((30, 8), 40, 78, boxstyle="round,pad=0.8,rounding_size=1.5",
+                                lw=2.5, ls="-", edgecolor="#2563eb", facecolor="#eff6ff")
+    ax.add_patch(z1)
+    ax.text(50, 82, "ZONE 1: DUAL-PLANE TRUST ENFORCEMENT", ha="center", va="center", fontsize=10.8, fontweight="bold", color="#1e40af")
+    draw_box(ax, 33, 59, 34, 16, "Data Plane Gateway (:8443 Public)", "GetConfigForClient mTLS + SPIFFE SANs\nPath Guard + Atomic PBAC + Rate Limit", bg_color="#dbeafe", border_color="#2563eb", title_size=10.8, sub_size=8.8)
+    draw_box(ax, 33, 37, 34, 16, "Control Plane & Cyber-SOC (:8444 Loopback)", "Admin Auth (ConstantTimeCompare) | Kill-Switch\nPolicy Studio (/policy, /approve) + SSE Ledger", bg_color="#e0e7ff", border_color="#4f46e5", title_size=10.8, sub_size=8.8)
+    draw_box(ax, 33, 14, 34, 16, "Pure-Go Micro-CA Server (:8445 Loopback)", "Isolated ca-key.pem | Single-Use Join Tokens\nCSR SAN Anti-Spoofing | Revocation-Gated Renew", bg_color="#f3e8ff", border_color="#7c3aed", title_size=10.8, sub_size=8.8)
 
-    draw_box(ax, 6, 56, 18, 16, "Legitimate Client", "Has valid mTLS cert\nissued by Root CA", bg_color="#e0f2fe", border_color="#0284c7")
-    draw_box(ax, 6, 34, 18, 16, "Attacker / Rogue", "Self-signed or\nno certificate", bg_color="#fee2e2", border_color="#ef4444")
-    draw_box(ax, 6, 12, 18, 16, "External Browser", "Plain HTTPS / No SAN", bg_color="#fef3c7", border_color="#f59e0b")
+    z2 = patches.FancyBboxPatch((74, 8), 23, 78, boxstyle="round,pad=0.8,rounding_size=1.5",
+                                lw=2.0, ls="--", edgecolor="#059669", facecolor="#ecfdf5")
+    ax.add_patch(z2)
+    ax.text(85.5, 82, "ZONE 2: INTERNAL BRIDGES", ha="center", va="center", fontsize=10.5, fontweight="bold", color="#047857")
+    draw_box(ax, 76, 58, 19, 16, "orders-api (:9091)", "zeta-orders-net (internal)\nHop-2 HMAC Required", bg_color="#d1fae5", border_color="#10b981", title_size=10.5, sub_size=8.8)
+    draw_box(ax, 76, 36, 19, 16, "payments-api (:9092)", "zeta-payments-net (internal)\nHop-2 HMAC Required", bg_color="#d1fae5", border_color="#10b981", title_size=10.5, sub_size=8.8)
+    draw_box(ax, 76, 14, 19, 16, "SHA-256 Audit Ledger", "audit.log.jsonl (13 fields)\nverifyaudit CLI Proof", bg_color="#f1f5f9", border_color="#64748b", title_size=10.5, sub_size=8.8)
 
-    # Gateway Zone
-    zone1 = patches.FancyBboxPatch((32, 8), 36, 78, boxstyle="round,pad=0.8,rounding_size=1.5",
-                                   lw=2.5, ls="-", edgecolor="#2563eb", facecolor="#eff6ff")
-    ax.add_patch(zone1)
-    ax.text(50, 82, "ZONE 1: ENFORCEMENT BOUNDARY (ZetaShield Gateway)", ha="center", va="center", fontsize=11, fontweight="bold", color="#1e40af")
-    ax.text(50, 78, "Port 8443 (mTLS) · Fail-Closed · Zero Trust", ha="center", va="center", fontsize=9.5, color="#3b82f6")
+    draw_arrow(ax, 24, 66, 33, 66, "mTLS :8443", color="#0284c7", lw=2.2)
+    draw_arrow(ax, 24, 43, 33, 61, "495 / 403", color="#dc2626", lw=2.2)
+    draw_arrow(ax, 24, 21, 33, 45, "Admin API", color="#d97706", lw=2.2)
+    draw_arrow(ax, 50, 37, 50, 30, "/api/v1/ca/*", color="#7c3aed", lw=2.0)
+    draw_arrow(ax, 67, 67, 76, 66, "HMAC Orders", color="#059669", lw=2.2)
+    draw_arrow(ax, 67, 61, 76, 44, "HMAC Pay", color="#059669", lw=2.2)
+    draw_arrow(ax, 67, 41, 76, 22, "Hash Chain", color="#475569", lw=2.0)
+    save_fig("02_System_Context_and_Threat_Boundary.png")
 
-    draw_box(ax, 35, 58, 30, 16, "TLS Termination & SAN Extractor", "Validates X.509 cert against Root CA\nExtracts SPIFFE URI from SAN extension", bg_color="#dbeafe", border_color="#2563eb")
-    draw_box(ax, 35, 36, 30, 16, "Policy Engine (PBAC)", "Deny-by-Default · Path Prefix Match\nIn-Memory Policy (policy.yaml)", bg_color="#dbeafe", border_color="#2563eb")
-    draw_box(ax, 35, 14, 30, 16, "Reverse Proxy & JSONL Audit", "httputil.ReverseProxy\nAppend-only forensic audit logger", bg_color="#dbeafe", border_color="#2563eb")
 
-    draw_arrow(ax, 50, 58, 50, 52, "SPIFFE ID", color="#2563eb")
-    draw_arrow(ax, 50, 36, 50, 30, "ALLOW (200)", color="#059669")
-
-    # Internal Backend Zone
-    zone2 = patches.FancyBboxPatch((73, 8), 24, 78, boxstyle="round,pad=0.8,rounding_size=1.5",
-                                   lw=2.0, ls="--", edgecolor="#059669", facecolor="#ecfdf5")
-    ax.add_patch(zone2)
-    ax.text(85, 82, "ZONE 2: PROTECTED FLEET", ha="center", va="center", fontsize=11, fontweight="bold", color="#047857")
-    ax.text(85, 78, "(Docker zeta-net Bridge)", ha="center", va="center", fontsize=9.5, color="#059669")
-
-    draw_box(ax, 76, 58, 18, 16, "Orders API", "http://orders:9091\n(No Host Port)", bg_color="#d1fae5", border_color="#10b981")
-    draw_box(ax, 76, 36, 18, 16, "Payments API", "http://payments:9092\n(No Host Port)", bg_color="#d1fae5", border_color="#10b981")
-    draw_box(ax, 76, 14, 18, 16, "Audit Volume", "logs/audit.log.jsonl\nForensic Evidence", bg_color="#f1f5f9", border_color="#64748b")
-
-    draw_arrow(ax, 24, 64, 35, 64, "mTLS Connect", color="#2563eb", lw=2.5)
-    draw_arrow(ax, 24, 42, 35, 60, "Untrusted Cert", color="#dc2626", lw=2.5)
-    ax.text(28, 48, "✕ Handshake Drop", fontsize=9, fontweight="bold", color="#dc2626", bbox=dict(facecolor="#fff", edgecolor="#dc2626", boxstyle="round,pad=0.15"))
-
-    draw_arrow(ax, 65, 44, 76, 64, "Plain HTTP", color="#059669", lw=2.2)
-    draw_arrow(ax, 65, 38, 76, 44, "Plain HTTP", color="#059669", lw=2.2)
-    draw_arrow(ax, 50, 14, 76, 22, "Write Log", color="#475569", lw=1.8, style="->")
-
-    out_file = os.path.join(OUT_DIR, "02_System_Context_and_Threat_Boundary.png")
-    plt.tight_layout()
-    plt.savefig(out_file, dpi=220)
-    plt.close()
-    print("Generated 02")
-
-# ==============================================================================
-# 03: Network Topology & Docker Isolation (Solving Review 1 Deployability)
-# ==============================================================================
+# 03: 4-Container / 4-Bridge Docker Network Isolation
 def render_03():
     fig, ax = setup_canvas(
-        "03: Network Topology & Containerized Isolation Boundary",
-        "Demonstrating Docker Bridge Isolation (zeta-net): Physical Impossibility of Host-to-Backend Bypass"
+        "03: 4-Container / 4-Bridge Kernel Network Isolation (V2.3)",
+        "Only :8443 Ingress Exposed on Host; :8444/:8445 Bound to 127.0.0.1; Backends Internal-Only"
     )
+    host = patches.FancyBboxPatch((3, 5), 94, 83, boxstyle="round,pad=1.0,rounding_size=2.0",
+                                  lw=2.5, ls="-", edgecolor="#334155", facecolor="#ffffff")
+    ax.add_patch(host)
+    ax.text(50, 85, "HOST OS / CLOUD VPS (UFW + Docker Kernel Bridges)", ha="center", va="center",
+            fontsize=12.5, fontweight="bold", color="#0f172a")
 
-    # Host Machine Boundary
-    host_box = patches.FancyBboxPatch((3, 5), 94, 82, boxstyle="round,pad=1.0,rounding_size=2.0",
-                                      lw=3.0, ls="-", edgecolor="#334155", facecolor="#ffffff")
-    ax.add_patch(host_box)
-    ax.text(50, 83.5, "HOST MACHINE (Physical / Virtual Host OS)", ha="center", va="center", fontsize=13, fontweight="bold", color="#0f172a")
+    draw_box(ax, 6, 59, 19, 17, "Public Clients", "0.0.0.0:8443 -> gateway\nOnly Public Port", bg_color="#fef3c7", border_color="#f59e0b", title_size=11, sub_size=9)
+    draw_box(ax, 6, 35, 19, 17, "SSH Tunnel / Ops", "127.0.0.1:8444 (SOC)\n127.0.0.1:8445 (CA)", bg_color="#e0e7ff", border_color="#4f46e5", title_size=11, sub_size=9)
+    draw_box(ax, 6, 10, 19, 17, "Host Bypass Probe", "curl localhost:9091/9092\nConnection Refused", bg_color="#fee2e2", border_color="#dc2626", title_size=11, sub_size=9)
 
-    # Host Port Mapping
-    draw_box(ax, 7, 56, 18, 18, "Host Interface", "0.0.0.0:8443\n(Only Exposed Port)", bg_color="#fef3c7", border_color="#f59e0b", title_size=12)
-    draw_box(ax, 7, 20, 18, 18, "Host Terminal", "curl localhost:9091\n(Attempt Direct Bypass)", bg_color="#fee2e2", border_color="#ef4444", title_size=12)
+    draw_box(ax, 34, 46, 24, 32, "zeta-gateway Container",
+             "4-Network Router Hub:\n• zeta-ingress-net\n• zeta-ca-net\n• zeta-orders-net (int)\n• zeta-payments-net (int)",
+             bg_color="#bae6fd", border_color="#0284c7", title_size=11.5, sub_size=9.2)
+    draw_box(ax, 34, 10, 24, 18, "zeta-ca Container",
+             "Network: zeta-ca-net\nIsolated ca-key.pem (:ro)\nJoin Token Burn + SVID Sign",
+             bg_color="#ede9fe", border_color="#7c3aed", title_size=11, sub_size=8.8)
 
-    # Docker Bridge zeta-net
-    docker_box = patches.FancyBboxPatch((32, 10), 62, 70, boxstyle="round,pad=0.8,rounding_size=1.8",
-                                        lw=2.5, ls="--", edgecolor="#0284c7", facecolor="#f0f9ff")
-    ax.add_patch(docker_box)
-    ax.text(63, 76, "DOCKER BRIDGE NETWORK: zeta-net (Subnet 172.28.0.0/16)", ha="center", va="center", fontsize=12, fontweight="bold", color="#0369a1")
-    ax.text(63, 72.5, "Isolated Software-Defined Network · Zero Published Ports for Backends", ha="center", va="center", fontsize=10, color="#0284c7")
+    draw_box(ax, 68, 57, 25, 20, "zeta-orders (:9091)",
+             "zeta-orders-net (internal: true)\nNO Host Ports | NO Payments DNS\nRequires X-ZetaShield-Signature",
+             bg_color="#d1fae5", border_color="#059669", title_size=11, sub_size=8.8)
+    draw_box(ax, 68, 30, 25, 20, "zeta-payments (:9092)",
+             "zeta-payments-net (internal: true)\nNO Host Ports | NO Orders DNS\nRequires X-ZetaShield-Signature",
+             bg_color="#d1fae5", border_color="#059669", title_size=11, sub_size=8.8)
+    draw_box(ax, 68, 10, 25, 13, "No East-West Bridge",
+             "orders !=> payments blocked at kernel",
+             bg_color="#fef2f2", border_color="#dc2626", title_size=10.5, sub_size=8.8)
 
-    # Gateway Container
-    draw_box(ax, 36, 26, 22, 40, "ZetaShield Container\n(gateway)", "IP: 172.28.0.2\n• Exposes :8443 to Host\n• Validates mTLS SPIFFE\n• Deny-by-Default PBAC\n• Proxies via DNS names", bg_color="#bae6fd", border_color="#0284c7", title_size=12)
+    draw_arrow(ax, 25, 67, 34, 65, "mTLS :8443", color="#0284c7", lw=2.5)
+    draw_arrow(ax, 25, 45, 34, 54, "Admin :8444", color="#4f46e5", lw=2.2)
+    draw_arrow(ax, 25, 39, 34, 18, "CA :8445", color="#7c3aed", lw=2.2)
+    draw_arrow(ax, 38, 46, 38, 28, "zeta-ca-net", color="#7c3aed", lw=2.2)
+    draw_arrow(ax, 58, 66, 68, 67, "orders-net + HMAC", color="#059669", lw=2.4)
+    draw_arrow(ax, 58, 55, 68, 41, "payments-net + HMAC", color="#059669", lw=2.4)
+    draw_arrow(ax, 25, 25, 68, 34, "Blocked (No Port)", color="#dc2626", lw=2.2, ls="--", rad=-0.05)
+    save_fig("03_Network_Topology_and_Docker_Isolation.png")
 
-    # Backend Containers
-    draw_box(ax, 68, 48, 22, 20, "Orders Container\n(orders)", "IP: 172.28.0.3 :9091\nports: NONE\nOnly reachable via\nhttp://orders:9091 on zeta-net", bg_color="#d1fae5", border_color="#059669", title_size=11.5)
-    draw_box(ax, 68, 16, 22, 20, "Payments Container\n(payments)", "IP: 172.28.0.4 :9092\nports: NONE\nOnly reachable via\nhttp://payments:9092 on zeta-net", bg_color="#d1fae5", border_color="#059669", title_size=11.5)
 
-    # Traffic Flows
-    draw_arrow(ax, 25, 65, 36, 52, "mTLS Traffic :8443", color="#0284c7", lw=2.5)
-    draw_arrow(ax, 58, 52, 68, 58, "L7 Proxy (Orders)", color="#059669", lw=2.2)
-    draw_arrow(ax, 58, 40, 68, 26, "L7 Proxy (Payments)", color="#059669", lw=2.2)
-
-    # Bypass Attempt Refusal
-    draw_arrow(ax, 25, 29, 68, 26, "Direct curl :9091 / :9092", color="#dc2626", lw=3.0, ls="--", rad=-0.2)
-    ax.text(45, 17, "✕ BLOCKED AT KERNEL: Connection Refused", fontsize=10, fontweight="bold", color="#dc2626",
-            bbox=dict(facecolor="#ffffff", edgecolor="#dc2626", boxstyle="round,pad=0.25"))
-
-    out_file = os.path.join(OUT_DIR, "03_Network_Topology_and_Docker_Isolation.png")
-    plt.tight_layout()
-    plt.savefig(out_file, dpi=220)
-    plt.close()
-    print("Generated 03")
-
-# ==============================================================================
-# 04: End-to-End 2-Hop Consolidated Architecture
-# ==============================================================================
+# 04: 4-Hop Sidecar Mesh vs V2.3 Consolidated 2-Hop + Micro-CA Architecture
 def render_04():
     fig, ax = setup_canvas(
-        "04: End-to-End 2-Hop Consolidated Gateway Architecture",
-        "Comparison: Complex 4-Hop Sidecar Mesh (V0.1) vs. High-Performance 2-Hop Consolidated Gateway (V2.0)"
+        "04: 2-Hop Consolidated Data Plane vs. 4-Hop Sidecar Architecture",
+        "Evolution from V0.1 4-Hop Proxy Chain (>15ms) to V2.3 Pure-Go Dual-Plane Platform (~0.48ms Seq / 4,625 RPS)"
     )
-
-    # Top: Legacy V0.1 4-hop sidecar
-    ax.text(50, 83.5, "LEGACY V0.1 ARCHITECTURE: 4-Hop Sidecar Mesh (High Latency, High Overhead)", ha="center", va="center", fontsize=11, fontweight="bold", color="#b91c1c")
-    draw_box(ax, 5, 66, 15, 13, "Caller Pod", "App Process", bg_color="#f1f5f9", border_color="#94a3b8")
-    draw_box(ax, 28, 66, 17, 13, "Egress Sidecar", "Envoy / Proxy", bg_color="#fee2e2", border_color="#ef4444")
-    draw_box(ax, 55, 66, 17, 13, "Ingress Sidecar", "Envoy / Proxy", bg_color="#fee2e2", border_color="#ef4444")
+    ax.text(50, 83.5, "LEGACY V0.1 / HEAVY SIDECAR MESH: 4 Network Hops + Heavy Sidecar RAM Tax",
+            ha="center", va="center", fontsize=11, fontweight="bold", color="#b91c1c")
+    draw_box(ax, 5, 66, 15, 13, "Caller Pod", "App Code", bg_color="#f1f5f9", border_color="#94a3b8")
+    draw_box(ax, 28, 66, 17, 13, "Egress Sidecar", "Envoy (~50MB RAM)", bg_color="#fee2e2", border_color="#ef4444", title_size=10.5)
+    draw_box(ax, 55, 66, 17, 13, "Ingress Sidecar", "Envoy (~50MB RAM)", bg_color="#fee2e2", border_color="#ef4444", title_size=10.5)
     draw_box(ax, 80, 66, 15, 13, "Backend Pod", "Target App", bg_color="#f1f5f9", border_color="#94a3b8")
-
-    draw_arrow(ax, 20, 72.5, 28, 72.5, "Hop 1 (UDS)", color="#dc2626", lw=2.0)
+    draw_arrow(ax, 20, 72.5, 28, 72.5, "Hop 1", color="#dc2626", lw=2.0)
     draw_arrow(ax, 45, 72.5, 55, 72.5, "Hop 2 (mTLS)", color="#dc2626", lw=2.0)
-    draw_arrow(ax, 72, 72.5, 80, 72.5, "Hop 3 (UDS)", color="#dc2626", lw=2.0)
-    ax.text(50, 61, "Review 1 Feedback: \"Sidecar mesh is too complex for lightweight workloads. Latency overhead exceeds 4ms.\"", ha="center", va="center", fontsize=10, fontstyle="italic", color="#7f1d1d")
+    draw_arrow(ax, 72, 72.5, 80, 72.5, "Hop 3-4", color="#dc2626", lw=2.0)
+    ax.text(50, 61, "Critique: Excessive cross-hop latency (>4ms - 15ms) and orchestration complexity outside Kubernetes.",
+            ha="center", va="center", fontsize=9.8, fontstyle="italic", color="#7f1d1d")
 
-    # Bottom: Consolidated V2.0 2-hop gateway
-    ax.text(50, 50, "ZETASHIELD V2.0 ARCHITECTURE: 2-Hop Consolidated Gateway (0.60ms Overhead)", ha="center", va="center", fontsize=12, fontweight="bold", color="#047857")
-    
-    draw_box(ax, 8, 20, 22, 24, "Authenticated Caller\n(Frontend / Service)", "X.509 Client Cert\nSPIFFE in SAN URI\nInitiates mTLS :8443", bg_color="#e0f2fe", border_color="#0284c7", title_size=12)
-    draw_box(ax, 40, 16, 26, 32, "ZetaShield Gateway\n(Go L7 Engine)", "HOP 1 TERMINATION:\n1. Verify Root CA & Cert\n2. Extract SPIFFE Identity\n3. Evaluate Deny-by-Default PBAC\n4. Reverse-Proxy to Backend\n5. Append-only JSONL Audit", bg_color="#a7f3d0", border_color="#059669", title_size=13)
-    draw_box(ax, 76, 20, 18, 24, "Target Backend\n(Orders / Payments)", "HOP 2 DELIVERY:\nReceives plain HTTP\nZero crypto overhead\nProtected inside zeta-net", bg_color="#d1fae5", border_color="#10b981", title_size=12)
+    ax.text(50, 52, "ZETASHIELD V2.3 ENTERPRISE: Consolidated 2-Hop Data Plane + Out-of-Band Micro-CA",
+            ha="center", va="center", fontsize=11.5, fontweight="bold", color="#047857")
+    draw_box(ax, 7, 18, 22, 26, "Attested Workload",
+             "Holds 24h SPIFFE SVID\nEnrolled locally via enroll.py\n(Private key never exported)",
+             bg_color="#e0f2fe", border_color="#0284c7", title_size=11.5, sub_size=9.2)
+    draw_box(ax, 38, 15, 27, 32, "zeta-gateway (Pure Go)",
+             "HOP 1: Strict mTLS (:8443)\n• Lock-free atomic.Pointer PBAC\n• Token-bucket & path guard\n• Injects X-ZetaShield-Signature\n• Non-blocking SHA-256 ledger",
+             bg_color="#a7f3d0", border_color="#059669", title_size=12, sub_size=9.0)
+    draw_box(ax, 73, 18, 20, 26, "Protected Backend",
+             "HOP 2: Isolated Bridge\nVerifies HMAC-SHA256\nRejects unsigned bypass (401)\nThreadingHTTPServer",
+             bg_color="#d1fae5", border_color="#10b981", title_size=11.5, sub_size=9.2)
 
-    draw_arrow(ax, 30, 32, 40, 32, "Hop 1: mTLS + SPIFFE", color="#0284c7", lw=3.0)
-    draw_arrow(ax, 66, 32, 76, 32, "Hop 2: HTTP Forward", color="#059669", lw=3.0)
-
-    # Benefit pills
-    ax.text(50, 7, "✔ 50% Reduction in Network Hops  |  ✔ Sub-millisecond (0.60ms) Latency  |  ✔ Zero Sidecar Memory Tax", ha="center", va="center", fontsize=10.5, fontweight="bold", color="#047857",
+    draw_arrow(ax, 29, 31, 38, 31, "Hop 1: mTLS", color="#0284c7", lw=2.8)
+    draw_arrow(ax, 65, 31, 73, 31, "Hop 2: HMAC HTTP", color="#059669", lw=2.8)
+    ax.text(50, 7, "[GAIN] ~0.478ms sequential overhead | 4,625.1 RPS (50 workers) | Out-of-band zeta-ca (:8445) keeps PKI off hot path",
+            ha="center", va="center", fontsize=10, fontweight="bold", color="#047857",
             bbox=dict(facecolor="#ecfdf5", edgecolor="#059669", boxstyle="round,pad=0.3"))
+    save_fig("04_End_to_End_2Hop_Gateway_Architecture.png")
 
-    out_file = os.path.join(OUT_DIR, "04_End_to_End_2Hop_Gateway_Architecture.png")
-    plt.tight_layout()
-    plt.savefig(out_file, dpi=220)
-    plt.close()
-    print("Generated 04")
 
-# ==============================================================================
-# 05: mTLS Handshake & SPIFFE SAN Extraction
-# ==============================================================================
+# 05: mTLS Handshake, SPIFFE SAN Extraction & TLS_REJECT Interceptor
 def render_05():
     fig, ax = setup_canvas(
-        "05: Cryptographic Authentication — mTLS Handshake & SPIFFE Extraction",
-        "Trust the Issuer, Not the Claim: Why SPIFFE IDs in X.509 SAN extensions Cannot Be Spoofed"
+        "05: Cryptographic Identity — mTLS, SPIFFE SANs & TLS_REJECT Capture",
+        "Zero-Key-Transfer SVIDs Signed by zeta-ca, Validated via GetConfigForClient Before HTTP Parsing"
     )
-
-    # Step 1: Handshake
-    draw_box(ax, 4, 46, 26, 36, "1. TLS Handshake & Cert Exchange", 
+    draw_box(ax, 4, 46, 27, 36, "1. Strict TLS Listener (:8443)",
              lines=[
-                 "• Client sends ClientHello",
-                 "• Gateway presents Server Cert",
-                 "• Gateway sends CertificateRequest",
-                 "• Client presents X.509 Certificate",
-                 "• Gateway verifies against ca.pem",
-                 "• Untrusted Issuer = DROP (-TLS)"
-             ], bg_color="#e0f2fe", border_color="#0284c7")
+                 "• GetConfigForClient loads atomic",
+                 "  TLSBundle (zero-downtime reload)",
+                 "• RequireAndVerifyClientCert",
+                 "• tlsErrorLogWriter catches drops",
+                 "• Logs HTTP 495 TLS_REJECT live",
+                 "• Per-IP handshake rate guard"
+             ], bg_color="#e0f2fe", border_color="#0284c7", title_size=11)
 
-    # Step 2: SAN Parsing
-    draw_box(ax, 37, 46, 28, 36, "2. X.509 SAN Extension Parsing",
+    draw_box(ax, 36.5, 46, 27, 36, "2. SPIFFE SAN Extraction",
              lines=[
                  "• Reads PeerCertificates[0]",
-                 "• Inspects Subject Alternative Names",
-                 "• Extracts URI scheme: spiffe://",
-                 "• Resolves exact string:",
+                 "• Extracts X.509 URI SAN:",
                  "  spiffe://zetashield.local/ns/",
-                 "  default/sa/frontend-service",
-                 "• Rejects spoofable HTTP headers!"
-             ], bg_color="#ede9fe", border_color="#7c3aed")
+                 "  default/sa/<service>",
+                 "• Strips caller X-ZetaShield-*",
+                 "  headers in Proxy Director"
+             ], bg_color="#ede9fe", border_color="#7c3aed", title_size=11)
 
-    # Step 3: Identity Binding
-    draw_box(ax, 72, 46, 24, 36, "3. Identity Context Binding",
+    draw_box(ax, 69, 46, 27, 36, "3. Downstream HMAC Binding",
              lines=[
-                 "• Injects verified SPIFFE ID into",
-                 "  Go request context",
-                 "• Maps short-name alias:",
-                 "  'frontend-service'",
-                 "• Immutable identity token for",
-                 "  PBAC evaluation pipeline"
-             ], bg_color="#d1fae5", border_color="#059669")
+                 "• Sets authenticated identity header:",
+                 "  X-ZetaShield-Identity",
+                 "• Signs Method|Path|Identity with",
+                 "  ZS_HMAC_SECRET (SHA-256)",
+                 "• Sets X-ZetaShield-Signature",
+                 "• Backends 401 if unsigned"
+             ], bg_color="#d1fae5", border_color="#059669", title_size=11)
 
-    draw_arrow(ax, 30, 64, 37, 64, "X.509 Verified", color="#0284c7", lw=2.5)
-    draw_arrow(ax, 65, 64, 72, 64, "SPIFFE URI", color="#7c3aed", lw=2.5)
+    draw_arrow(ax, 31, 64, 36.5, 64, "Verified Cert", color="#0284c7")
+    draw_arrow(ax, 63.5, 64, 69, 64, "SPIFFE ID", color="#7c3aed")
 
-    # Adversarial comparison at bottom
-    comp_box = patches.FancyBboxPatch((4, 8), 92, 32, boxstyle="round,pad=0.8,rounding_size=1.5",
-                                       lw=2.0, ls="-", edgecolor="#64748b", facecolor="#ffffff")
-    ax.add_patch(comp_box)
-    ax.text(50, 36, "WHY HEADER-BASED AUTH FAILS VS. WHY SPIFFE WINS", ha="center", va="center", fontsize=11.5, fontweight="bold", color="#0f172a")
+    comp = patches.FancyBboxPatch((4, 8), 92, 32, boxstyle="round,pad=0.8,rounding_size=1.5",
+                                  lw=2.0, edgecolor="#64748b", facecolor="#ffffff")
+    ax.add_patch(comp)
+    ax.text(50, 36, "V2.3 CRYPTOGRAPHIC GUARANTEES AGAINST SPOOFING & KEY THEFT",
+            ha="center", va="center", fontsize=11, fontweight="bold", color="#0f172a")
+    ax.text(26, 28, "ATTACK 1: Missing or Forged Cert (Tests 2 & 6)", ha="center", va="center",
+            fontsize=10, fontweight="bold", color="#dc2626")
+    ax.text(26, 19, "Self-signed attacker.pem fails CA verification.\ntlsErrorLogWriter records 495 TLS_REJECT in\nCyber-SOC ledger & audit.log.jsonl.",
+            ha="center", va="center", fontsize=9.2, color="#7f1d1d")
+    ax.text(74, 28, "DEFENSE 2: CSR Anti-Spoofing (zeta-ca)", ha="center", va="center",
+            fontsize=10, fontweight="bold", color="#047857")
+    ax.text(74, 19, "Private key generated locally via enroll.py.\nzeta-ca burns token atomically BEFORE parsing\nCSR and ignores spoofed CSR SAN claims.",
+            ha="center", va="center", fontsize=9.2, color="#065f46")
+    save_fig("05_mTLS_Handshake_and_SPIFFE_SAN_Extraction.png")
 
-    ax.text(26, 29, "SPOOFABLE: HTTP Header (X-User-ID / X-Service)", ha="center", va="center", fontsize=10.5, fontweight="bold", color="#dc2626")
-    ax.text(26, 22, "curl -H 'X-Service: orders-service' https://gateway\nAny attacker on network can forge arbitrary text strings.\nZero cryptographic authenticity.", ha="center", va="center", fontsize=9.5, color="#7f1d1d")
 
-    ax.text(74, 29, "UNFORGEABLE: Cryptographic SPIFFE URI in SAN", ha="center", va="center", fontsize=10.5, fontweight="bold", color="#047857")
-    ax.text(74, 22, "Client cert must be signed by the trusted Root CA.\nIf an attacker signs their own cert with SPIFFE ID,\nTLS Handshake fails immediately at the cryptographic layer.", ha="center", va="center", fontsize=9.5, color="#065f46")
-
-    out_file = os.path.join(OUT_DIR, "05_mTLS_Handshake_and_SPIFFE_SAN_Extraction.png")
-    plt.tight_layout()
-    plt.savefig(out_file, dpi=220)
-    plt.close()
-    print("Generated 05")
-
-# ==============================================================================
-# 06: PBAC Policy Evaluation Flowchart
-# ==============================================================================
+# 06: 5-Checkpoint L7 Enforcement Pipeline
 def render_06():
     fig, ax = setup_canvas(
-        "06: Policy Engine — Deny-by-Default Evaluation Flowchart",
-        "Deterministic Micro-Segmentation: Identity Matching, Method Verification, and Longest-Prefix Routing"
+        "06: 5-Checkpoint Zero-Trust L7 Request Evaluation Pipeline",
+        "Strict Deny-by-Default Evaluation with Revocation Kill-Switch, Traversal Guard & Learning Mode"
     )
+    draw_box(ax, 3, 66, 15, 16, "CP1: mTLS SAN", "extractIdentity()\nNo Cert -> 403/495", bg_color="#e0f2fe", border_color="#0284c7", title_size=10.5, sub_size=8.8)
+    draw_box(ax, 21.5, 66, 16, 16, "CP2: Path Guard", "isSafePath()\n'..', '\\', '%2e%2e' -> 400", bg_color="#fef3c7", border_color="#f59e0b", title_size=10.5, sub_size=8.8)
+    draw_box(ax, 41, 66, 18, 16, "CP3: Kill-Switch", "dynamicRevoked +\nRevokedSet -> 403", bg_color="#fee2e2", border_color="#dc2626", title_size=10.5, sub_size=8.8)
+    draw_box(ax, 62.5, 66, 17, 16, "CP4: Atomic PBAC", "Identity+Segment+Verb\nvs. Learning Mode", bg_color="#ede9fe", border_color="#7c3aed", title_size=10.5, sub_size=8.8)
+    draw_box(ax, 83, 66, 14, 16, "CP5: Rate & Proxy", "TokenBucket (429)\nHMAC Proxy -> 200/503", bg_color="#d1fae5", border_color="#059669", title_size=10.5, sub_size=8.8)
 
-    # Start
-    draw_box(ax, 6, 70, 16, 14, "Incoming Request", "Method + Path\nVerified SPIFFE ID", bg_color="#e0f2fe", border_color="#0284c7")
+    draw_arrow(ax, 18, 74, 21.5, 74, "", color="#0284c7")
+    draw_arrow(ax, 37.5, 74, 41, 74, "Safe", color="#059669")
+    draw_arrow(ax, 59, 74, 62.5, 74, "Active", color="#059669")
+    draw_arrow(ax, 79.5, 74, 83, 74, "Match", color="#059669")
 
-    # Step 1: Identity Lookup
-    draw_box(ax, 28, 70, 18, 14, "Rule Lookup", "Does policy.yaml contain\nrules for this Identity?", bg_color="#fef3c7", border_color="#f59e0b")
+    draw_box(ax, 5, 22, 26, 22, "FAIL-CLOSED DENIALS",
+             "• Traversal / Null Byte -> 400 Bad Req\n• Revoked Identity -> 403 (even in Learning)\n• Unmapped Flow (Enforce) -> 403 DENY\n• Exceeded Token Bucket -> 429 Rate Limit",
+             bg_color="#fee2e2", border_color="#ef4444", title_size=11, sub_size=9.0)
+    draw_box(ax, 37, 22, 27, 22, "LEARNING DISCOVERY (SHADOW_DENY)",
+             "• Mode = 'learning' (unmapped flow)\n• Captures candidate (ID, Prefix, Method)\n• Shown in Policy Studio UI & CLI 'discover'\n• 1-Click Approve promotes & persists YAML",
+             bg_color="#fef3c7", border_color="#d97706", title_size=11, sub_size=9.0)
+    draw_box(ax, 70, 22, 26, 22, "VERIFIED ALLOW / FAIL-CLOSED 503",
+             "• Pre-warmed ReverseProxy forwards Hop-2\n• Dead upstream returns 503 + ERROR log\n• Every outcome emits 13-field SHA-256 block",
+             bg_color="#d1fae5", border_color="#059669", title_size=11, sub_size=9.0)
 
-    # Step 2: Path Match
-    draw_box(ax, 52, 70, 18, 14, "Path Prefix Match", "Does request.URL.Path\nmatch rule.path_prefix?", bg_color="#fef3c7", border_color="#f59e0b")
+    draw_arrow(ax, 29.5, 66, 20, 44, "Reject", color="#dc2626", lw=2.0)
+    draw_arrow(ax, 50, 66, 25, 44, "Revoked", color="#dc2626", lw=2.0)
+    draw_arrow(ax, 69, 66, 51, 44, "Learning Mode", color="#d97706", lw=2.0)
+    draw_arrow(ax, 90, 66, 83, 44, "Forward", color="#059669", lw=2.2)
 
-    # Step 3: Method Match
-    draw_box(ax, 76, 70, 18, 14, "Method Match", "Is request.Method in\nrule.methods (or '*')?", bg_color="#fef3c7", border_color="#f59e0b")
-
-    # Connections
-    draw_arrow(ax, 22, 77, 28, 77, "Identity", color="#0284c7")
-    draw_arrow(ax, 46, 77, 52, 77, "YES", color="#059669")
-    draw_arrow(ax, 70, 77, 76, 77, "YES", color="#059669")
-
-    # Decisions
-    draw_box(ax, 76, 25, 18, 20, "ALLOW (200 OK)", "Forward to Backend\nLog Decision: ALLOW\nReason: Policy Match", bg_color="#d1fae5", border_color="#059669", title_size=13)
-    draw_arrow(ax, 85, 70, 85, 45, "YES: MATCH", color="#059669", lw=2.5)
-
-    # Deny Default
-    draw_box(ax, 40, 25, 24, 20, "DENY-BY-DEFAULT\n(403 Forbidden)", "Fail-Closed Security State\nLog Decision: DENY\nReason: No matching rule", bg_color="#fee2e2", border_color="#ef4444", title_size=13)
-
-    draw_arrow(ax, 37, 70, 48, 45, "NO: Unknown Identity", color="#dc2626", lw=2.2, rad=0.1)
-    draw_arrow(ax, 61, 70, 55, 45, "NO: Unauthorized Path", color="#dc2626", lw=2.2)
-    draw_arrow(ax, 80, 70, 60, 45, "NO: Method Disallowed", color="#dc2626", lw=2.2, rad=-0.1)
-
-    # Explanatory Callout
-    ax.text(50, 11, "Invariant: The system contains zero implicit permissions. If no rule explicitly matches, the answer is always 403 Forbidden.",
-            ha="center", va="center", fontsize=10.5, fontweight="bold", color="#7f1d1d",
+    ax.text(50, 9, "Invariant: Revocations and Path Traversal blocks stay STRICTLY enforced even when Learning Mode is enabled.",
+            ha="center", va="center", fontsize=10, fontweight="bold", color="#7f1d1d",
             bbox=dict(facecolor="#fef2f2", edgecolor="#dc2626", boxstyle="round,pad=0.3"))
+    save_fig("06_PBAC_Policy_Evaluation_Flowchart.png")
 
-    out_file = os.path.join(OUT_DIR, "06_PBAC_Policy_Evaluation_Flowchart.png")
-    plt.tight_layout()
-    plt.savefig(out_file, dpi=220)
-    plt.close()
-    print("Generated 06")
 
-# ==============================================================================
-# 07: Hot-Reload Engine State Machine
-# ==============================================================================
+# 07: Lock-Free Atomic Snapshot, Live Policy Studio & Closed-Loop Governance
 def render_07():
     fig, ax = setup_canvas(
-        "07: Zero-Downtime Policy Hot-Reload Architecture",
-        "ModTime File Watcher, RWMutex Concurrency, and Atomic In-Memory Policy Updates Without Connection Drop"
+        "07: Lock-Free Atomic Policy Engine & Closed-Loop Studio (V2.3)",
+        "Zero-Contention Reads via atomic.Pointer[GatewaySnapshot] + Live Policy Studio + 1-Click Approval"
     )
-
-    # Box 1: File Watcher Goroutine
-    draw_box(ax, 5, 48, 26, 34, "1. File Watcher Goroutine\n(startPolicyWatcher)",
+    draw_box(ax, 4, 48, 28, 34, "1. Mutation Sources (:8444 / Disk)",
              lines=[
-                 "• time.NewTicker(1 * time.Second)",
-                 "• os.Stat('policy.yaml')",
-                 "• Compares fi.ModTime() > lastMod",
-                 "• Triggered immediately upon",
-                 "  saving policy file",
-                 "• Completely non-blocking"
-             ], bg_color="#e0f2fe", border_color="#0284c7")
+                 "• Disk watcher: 1s os.Stat ModTime",
+                 "• Live Editor: POST /api/v1/policy",
+                 "• 1-Click Discovery Approve:",
+                 "  POST /api/v1/policy/approve",
+                 "• Kill-Switch: POST /api/v1/revoke",
+                 "• Constant-time Admin Token auth"
+             ], bg_color="#e0f2fe", border_color="#0284c7", title_size=10.8)
 
-    # Box 2: Lock & Unmarshal
-    draw_box(ax, 37, 48, 26, 34, "2. Parse & Atomic Swap\n(loadPolicy)",
+    draw_box(ax, 36, 48, 28, 34, "2. Validate, Pre-Warm & Swap",
              lines=[
-                 "• os.ReadFile(path)",
-                 "• policyMu.Lock() (Write Lock)",
-                 "• yaml.Unmarshal into struct",
-                 "• Atomic pointer swap",
-                 "• policyMu.Unlock()",
-                 "• Write lock held < 0.05 ms!"
-             ], bg_color="#ede9fe", border_color="#7c3aed")
+                 "• policyApplyMu serializes writes",
+                 "• normalizeAndValidatePolicy()",
+                 "• Builds new GatewaySnapshot +",
+                 "  pre-warmed ReverseProxy pool",
+                 "• activeSnapshot.Store(newSnap)",
+                 "• Bad YAML fails closed (400)"
+             ], bg_color="#ede9fe", border_color="#7c3aed", title_size=10.8)
 
-    # Box 3: Concurrent Request Workers
-    draw_box(ax, 69, 48, 26, 34, "3. Concurrent Readers\n(checkPolicy)",
+    draw_box(ax, 68, 48, 28, 34, "3. Lock-Free Reader Hot Path",
              lines=[
-                 "• policyMu.RLock() (Read Lock)",
-                 "• Evaluates rules concurrently",
-                 "• Thousands of simultaneous reads",
-                 "• Never blocks on read",
-                 "• Next request immediately sees",
-                 "  updated policy rules"
-             ], bg_color="#d1fae5", border_color="#059669")
+                 "• snap := activeSnapshot.Load()",
+                 "• ZERO mutex wait across workers",
+                 "• ~10us PBAC lookup in memory",
+                 "• In-place os.WriteFile persists",
+                 "  to Docker :rw bind-mount cleanly",
+                 "• Zero dropped active requests"
+             ], bg_color="#d1fae5", border_color="#059669", title_size=10.8)
 
-    draw_arrow(ax, 31, 65, 37, 65, "File Modified", color="#0284c7", lw=2.5)
-    draw_arrow(ax, 63, 65, 69, 65, "Atomic Update", color="#7c3aed", lw=2.5)
+    draw_arrow(ax, 32, 65, 36, 65, "Candidate", color="#0284c7")
+    draw_arrow(ax, 64, 65, 68, 65, "Atomic Ptr Swap", color="#7c3aed")
 
-    # Bottom demonstration timeline
-    time_box = patches.FancyBboxPatch((5, 10), 90, 30, boxstyle="round,pad=0.8,rounding_size=1.5",
-                                      lw=2.0, ls="-", edgecolor="#059669", facecolor="#ecfdf5")
-    ax.add_patch(time_box)
-    ax.text(50, 34, "LIVE DEMONSTRATION BENEFIT: DYNAMIC ACCESS REVOCATION", ha="center", va="center", fontsize=11.5, fontweight="bold", color="#047857")
+    tbox = patches.FancyBboxPatch((4, 10), 92, 28, boxstyle="round,pad=0.8,rounding_size=1.5",
+                                  lw=2.0, edgecolor="#059669", facecolor="#ecfdf5")
+    ax.add_patch(tbox)
+    ax.text(50, 33, "CLOSED-LOOP GOVERNANCE: OBSERVE IN LEARNING -> PROMOTE IN 1 CLICK -> ENFORCE ON DISK",
+            ha="center", va="center", fontsize=10.8, fontweight="bold", color="#047857")
+    draw_box(ax, 7, 13, 25, 14, "Step 1: Learn", "POST /api/v1/mode {learning}\nCaptures SHADOW_DENY", bg_color="#fef3c7", border_color="#d97706", title_size=10, sub_size=8.8)
+    draw_box(ax, 37.5, 13, 25, 14, "Step 2: Approve", "SOC UI 1-Click Approve &\nDeploy (/api/v1/policy/approve)", bg_color="#dbeafe", border_color="#2563eb", title_size=10, sub_size=8.8)
+    draw_box(ax, 68, 13, 25, 14, "Step 3: Persist", "Swaps snapshot + os.WriteFile\nUpdates policyLastMod safely", bg_color="#d1fae5", border_color="#059669", title_size=10, sub_size=8.8)
+    draw_arrow(ax, 32, 20, 37.5, 20, "", color="#059669")
+    draw_arrow(ax, 62.5, 20, 68, 20, "", color="#059669")
+    save_fig("07_Hot_Reload_Engine_State_Machine.png")
 
-    ax.text(18, 24, "T = 0.00s", fontweight="bold", fontsize=11, color="#0f172a")
-    ax.text(18, 16, "Admin comments out\npayments rule in\npolicy.yaml", fontsize=9.5, color="#334155")
 
-    ax.text(50, 24, "T = 0.95s", fontweight="bold", fontsize=11, color="#0284c7")
-    ax.text(50, 16, "Watcher detects ModTime\n[policy] hot-reloaded\nlogged in console", fontsize=9.5, color="#0369a1")
-
-    ax.text(82, 24, "T = 1.05s", fontweight="bold", fontsize=11, color="#dc2626")
-    ax.text(82, 16, "Active client repeats\nidentical request:\nInstantly 403 Forbidden!", fontsize=9.5, color="#7f1d1d")
-
-    draw_arrow(ax, 28, 20, 42, 20, color="#059669")
-    draw_arrow(ax, 60, 20, 74, 20, color="#059669")
-
-    out_file = os.path.join(OUT_DIR, "07_Hot_Reload_Engine_State_Machine.png")
-    plt.tight_layout()
-    plt.savefig(out_file, dpi=220)
-    plt.close()
-    print("Generated 07")
-
-# ==============================================================================
-# 08: Request Lifecycle Sequence Diagram
-# ==============================================================================
+# 08: Micro-CA Enrollment & Request Lifecycle Sequence Diagram
 def render_08():
     fig, ax = setup_canvas(
-        "08: Request Lifecycle — Detailed UML Sequence Diagram",
-        "Chronological Packet Flow: From Client TCP Handshake to JSONL Forensic Audit Flush"
+        "08: V2.3 Automated Micro-CA Attestation & Request Lifecycle",
+        "Zero-Key-Transfer Workload Enrollment (zeta-ca :8445) -> Data Plane mTLS (:8443) -> Hash-Chained Ledger"
     )
+    cols = [10, 31, 52, 72, 90]
+    names = ["Operator / UI", "Workload\n(enroll.py)", "Micro-CA\n(zeta-ca :8445)", "Gateway\n(mTLS :8443)", "Backend +\nAudit Ledger"]
+    for c, n in zip(cols, names):
+        draw_box(ax, c - 8.5, 80, 17, 8, n, bg_color="#e2e8f0", border_color="#475569", title_size=9.5)
+        ax.plot([c, c], [10, 80], ls="--", color="#cbd5e1", lw=1.6)
 
-    # Lifelines
-    actors = [
-        ("Caller Client", 12),
-        ("mTLS Engine", 36),
-        ("PBAC Policy", 60),
-        ("Backend App", 84)
-    ]
-    for name, x in actors:
-        draw_box(ax, x - 9, 82, 18, 8, name, bg_color="#e2e8f0", border_color="#64748b", title_size=11)
-        ax.plot([x, x], [14, 82], ls="--", color="#94a3b8", lw=1.5)
-
-    # Sequence steps
-    def seq_msg(y, x1, x2, msg, color="#2563eb", is_return=False):
-        ls = "--" if is_return else "-"
+    def seq(y, x1, x2, msg, color="#2563eb", ret=False):
+        ls = "--" if ret else "-"
         ax.annotate("", xy=(x2, y), xytext=(x1, y),
-                    arrowprops=dict(arrowstyle="->", color=color, lw=2.0, ls=ls))
-        mx = (x1 + x2) / 2
-        ax.text(mx, y + 1.2, msg, ha="center", va="bottom", fontsize=9, fontweight="bold", color="#1e293b",
-                bbox=dict(facecolor="#ffffff", edgecolor="#cbd5e1", boxstyle="round,pad=0.2"))
+                    arrowprops=dict(arrowstyle="->", linestyle=ls, color=color, lw=2.0))
+        ax.text((x1 + x2) / 2, y + 1.0, msg, ha="center", va="bottom", fontsize=8.6, fontweight="bold", color=color,
+                bbox=dict(facecolor="#ffffff", edgecolor="#e2e8f0", boxstyle="round,pad=0.15"))
 
-    seq_msg(74, 12, 36, "1. ClientHello + X.509 Client Cert", color="#0284c7")
-    seq_msg(66, 36, 12, "2. TLS Handshake Complete (Verified CA)", color="#059669", is_return=True)
-    seq_msg(58, 12, 36, "3. HTTP Request (GET /orders/list)", color="#0284c7")
-    seq_msg(50, 36, 60, "4. Extract SPIFFE & Check Policy", color="#7c3aed")
-    seq_msg(42, 60, 36, "5. Policy ALLOW (Rule Matched)", color="#059669", is_return=True)
-    seq_msg(34, 36, 84, "6. Reverse Proxy (Forward Plain HTTP)", color="#059669")
-    seq_msg(26, 84, 36, "7. Backend Response (200 OK + JSON)", color="#059669", is_return=True)
-    seq_msg(18, 36, 12, "8. Forward Response to Client (200 OK)", color="#059669", is_return=True)
+    seq(73, 10, 52, "1. POST /ca/v1/tokens (Admin Token, 5m single-use zs_join_...)", "#7c3aed")
+    seq(65, 52, 31, "2. One-Time Join Token delivered -> Generate Local RSA Key + CSR", "#7c3aed", True)
+    seq(57, 31, 52, "3. POST /ca/v1/sign (Token + CSR) -> Burn Token BEFORE Signing", "#0284c7")
+    seq(49, 52, 31, "4. Return 24h SPIFFE SVID + ca.pem (Replays -> 401; Spoof SAN stripped)", "#059669", True)
+    seq(41, 31, 72, "5. mTLS Request + SPIFFE SAN Verification (:8443)", "#0284c7")
+    seq(33, 72, 90, "6. Atomic PBAC + Rate Limit -> Hop-2 HMAC Signed Proxy Dispatch", "#059669")
+    seq(25, 90, 31, "7. HTTP Response (200 OK / 403 / 503 Fail-Closed)", "#059669", True)
+    seq(16, 72, 90, "8. Non-blocking Channel -> SHA-256 Block + SSE Stream", "#475569")
 
-    # Audit annotation at bottom
-    ax.text(50, 8, "⚡ Step 9: Gateway asynchronously flushes forensic log entry to audit.log.jsonl with UTC timestamp",
-            ha="center", va="center", fontsize=10, fontweight="bold", color="#0f172a",
-            bbox=dict(facecolor="#f1f5f9", edgecolor="#64748b", boxstyle="round,pad=0.3"))
+    ax.text(50, 5.5, "Renewal Guard (/ca/v1/renew): zeta-ca queries Gateway /api/v1/status and blocks revoked identities with 403 Forbidden.",
+            ha="center", va="center", fontsize=9.5, fontweight="bold", color="#1e3a8a",
+            bbox=dict(facecolor="#eff6ff", edgecolor="#3b82f6", boxstyle="round,pad=0.25"))
+    save_fig("08_Request_Lifecycle_Sequence_Diagram.png")
 
-    out_file = os.path.join(OUT_DIR, "08_Request_Lifecycle_Sequence_Diagram.png")
-    plt.tight_layout()
-    plt.savefig(out_file, dpi=220)
-    plt.close()
-    print("Generated 08")
 
-# ==============================================================================
-# 09: The 7-Test Adversarial Suite Matrix
-# ==============================================================================
+# 09: 6-Pillar Enterprise Verifier & 7-Test Adversarial Matrix
 def render_09():
     fig, ax = setup_canvas(
-        "09: Deterministic Security Verification — The 7-Test Adversarial Suite",
-        "Empirical Proof Across Threat Vectors: Legitimate, Spoofed, Lateral, and Resiliency Scenarios"
+        "09: 6-Pillar Master Verifier & 7-Test Adversarial Matrix (V2.3)",
+        "Executed via 'make verify-all' (scripts/verify_enterprise.py) on Local 4-Container Mesh & AWS EC2"
     )
-
-    headers = ["Test #", "Verification Scenario", "Caller Identity", "Target Endpoint", "Expected Security Result", "Status"]
+    headers = ["Pillar", "Security Proof Scope", "Assertions Verified", "Local Mesh", "AWS EC2"]
     rows = [
-        ["Test 1", "Authorized Access", "frontend-service.pem", "GET /orders/list", "200 OK (Proxy Success)", "PASS ✔"],
-        ["Test 2", "Anonymous (No Cert)", "None (Plain TCP)", "GET /orders/list", "TLS_REJECT (Handshake Drop)", "PASS ✔"],
-        ["Test 3", "Deny-by-Default Fallback", "frontend-service.pem", "GET /admin/delete", "403 Forbidden (No matching rule)", "PASS ✔"],
-        ["Test 4", "Lateral Movement Blocked", "orders-service.pem", "GET /payments/balance", "403 Forbidden (Micro-segmented)", "PASS ✔"],
-        ["Test 5", "Authorized Own-Domain", "payments-service.pem", "GET /payments/balance", "200 OK (Legitimate access)", "PASS ✔"],
-        ["Test 6", "Forged Cert (Untrusted CA)", "attacker.pem (Self-signed)", "GET /orders/list", "TLS_REJECT (Bad CA signature)", "PASS ✔"],
-        ["Test 7", "Dead Backend Resiliency", "frontend-service.pem", "GET /inventory/items", "503 Service Unavailable (Fail-closed)", "PASS ✔"]
+        ["Pillar 1", "7-Test mTLS & PBAC Matrix", "[200, TLS_REJECT, 403, 403, 200, TLS_REJECT, 503]", "PASS (7/7)", "PASS (7/7)"],
+        ["Pillar 2", "4-Bridge Isolation + Hop-2 HMAC", "Host ports refused (9091/9092), EW blocked, Hop-2 -> 401", "PASS", "SKIP (--skip-docker)"],
+        ["Pillar 3", "Micro-CA Attestation & Replay", "Mint token -> enroll.py CSR -> replay 401 -> mTLS 403", "PASS", "PASS"],
+        ["Pillar 4", "Control Auth & 1-Click Kill-Switch", "Unauth control 401 -> revoke 403 -> unrevoke 200 OK", "PASS", "PASS"],
+        ["Pillar 5", "Learning Mode Discovery & Reset", "learning SHADOW_DENY 200 + rule capture -> enforce 403", "PASS", "PASS"],
+        ["Pillar 6", "SHA-256 Ledger Integrity", "Status API attestation + /app/verifyaudit chain check", "PASS (203 blks)", "PASS (44 blks)"],
     ]
-
-    col_x = [4, 12, 33, 53, 72, 91]
-    col_w = [8, 20, 19, 18, 18, 8]
-
-    # Draw Header
-    y = 80
+    cx = [4, 15, 42, 74, 86]
+    cw = [10, 26, 31, 11, 11]
+    y = 78
     for i, h in enumerate(headers):
-        rect = patches.FancyBboxPatch((col_x[i], y), col_w[i], 7, boxstyle="round,pad=0.2,rounding_size=0.5",
-                                      lw=1.5, edgecolor="#0f172a", facecolor="#0f172a")
-        ax.add_patch(rect)
-        ax.text(col_x[i] + col_w[i]/2, y + 3.5, h, ha="center", va="center", fontsize=10.5, fontweight="bold", color="#ffffff")
+        ax.add_patch(patches.FancyBboxPatch((cx[i], y), cw[i], 7, boxstyle="round,pad=0.2,rounding_size=0.5",
+                                            lw=1.4, edgecolor="#0f172a", facecolor="#0f172a"))
+        ax.text(cx[i] + cw[i] / 2, y + 3.5, h, ha="center", va="center", fontsize=10, fontweight="bold", color="#ffffff")
 
-    # Draw Rows
-    y -= 8.5
+    y -= 9.5
     for row in rows:
-        bg = "#ecfdf5" if "PASS" in row[5] else "#ffffff"
         for i, val in enumerate(row):
-            b_col = "#059669" if i == 5 else "#cbd5e1"
-            txt_col = "#047857" if i == 5 else "#0f172a"
-            if i == 4 and "403" in val:
-                txt_col = "#dc2626"
-            elif i == 4 and "TLS_REJECT" in val:
-                txt_col = "#dc2626"
-            elif i == 4 and "503" in val:
-                txt_col = "#d97706"
+            bg = "#ecfdf5" if "PASS" in val else ("#fef3c7" if "SKIP" in val else "#ffffff")
+            ec = "#059669" if "PASS" in val else ("#d97706" if "SKIP" in val else "#cbd5e1")
+            tc = "#047857" if "PASS" in val else ("#b45309" if "SKIP" in val else "#0f172a")
+            ax.add_patch(patches.FancyBboxPatch((cx[i], y), cw[i], 7.5, boxstyle="round,pad=0.2,rounding_size=0.5",
+                                                lw=1.0, edgecolor=ec, facecolor=bg))
+            ax.text(cx[i] + cw[i] / 2, y + 3.75, val, ha="center", va="center",
+                    fontsize=8.8, fontweight="bold" if i in (0, 3, 4) else "normal", color=tc)
+        y -= 9.5
 
-            rect = patches.FancyBboxPatch((col_x[i], y), col_w[i], 7, boxstyle="round,pad=0.2,rounding_size=0.5",
-                                          lw=1.0, edgecolor=b_col, facecolor=bg)
-            ax.add_patch(rect)
-            ax.text(col_x[i] + col_w[i]/2, y + 3.5, val, ha="center", va="center", fontsize=9.5, fontweight="bold" if i in [0, 4, 5] else "normal", color=txt_col)
-        y -= 8.5
-
-    # Bottom summary
-    ax.text(50, 12, "Verification Outcome: 100% Deterministic Pass Rate (7/7 tests passed in 0.42s). Zero False Positives.",
-            ha="center", va="center", fontsize=11, fontweight="bold", color="#047857",
+    ax.text(50, 10, "Continuous Go Race-Detector CI (.github/workflows/ci.yml): 0 data races across data-plane-proxy & control-plane/ca-server",
+            ha="center", va="center", fontsize=10.2, fontweight="bold", color="#047857",
             bbox=dict(facecolor="#d1fae5", edgecolor="#059669", boxstyle="round,pad=0.35"))
+    save_fig("09_The_7_Test_Adversarial_Suite_Matrix.png")
 
-    out_file = os.path.join(OUT_DIR, "09_The_7_Test_Adversarial_Suite_Matrix.png")
-    plt.tight_layout()
-    plt.savefig(out_file, dpi=220)
-    plt.close()
-    print("Generated 09")
 
-# ==============================================================================
-# 10: Forensic Audit Log JSONL Structure
-# ==============================================================================
+# 10: Tamper-Evident 13-Field SHA-256 Hash-Chained Audit Ledger
 def render_10():
     fig, ax = setup_canvas(
-        "10: Forensic Audit Logging — Structured JSONL Anatomy",
-        "Non-Repudiation and Forensic Traceability: Real-Time Audit Schema for Security Operations"
+        "10: Tamper-Evident SHA-256 Merkle-Style Audit Ledger (V2.3)",
+        "13-Field Immutable JSONL Schema, Disk Tail Recovery Across Restarts & cmd/verifyaudit Proof"
     )
+    jbox = patches.FancyBboxPatch((4, 24), 54, 60, boxstyle="round,pad=0.8,rounding_size=1.5",
+                                  lw=2.5, edgecolor="#334155", facecolor="#0f172a")
+    ax.add_patch(jbox)
+    ax.text(31, 80, "SAMPLE BLOCK: deploy/logs/audit.log.jsonl", ha="center", va="center",
+            fontsize=10.8, fontweight="bold", color="#38bdf8")
 
-    # Real JSON structure box
-    json_box = patches.FancyBboxPatch((5, 34), 54, 50, boxstyle="round,pad=0.8,rounding_size=1.5",
-                                      lw=2.5, ls="-", edgecolor="#334155", facecolor="#0f172a")
-    ax.add_patch(json_box)
-    ax.text(32, 80, "SAMPLE RECORD: audit.log.jsonl", ha="center", va="center", fontsize=11, fontweight="bold", color="#38bdf8")
-
-    json_text = (
+    jtxt = (
         "{\n"
-        '  "timestamp": "2026-10-09T08:42:19.314Z",\n'
+        '  "index": 44,\n'
+        '  "timestamp": "2026-11-29T05:07:12Z",\n'
         '  "client_ip": "172.28.0.1:54210",\n'
-        '  "identity": "spiffe://zetashield.local/ns/\n'
-        '               default/sa/orders-service",\n'
-        '  "target_backend": "http://payments:9092",\n'
+        '  "identity": "spiffe://zetashield.local/.../orders-service",\n'
+        '  "target_backend": "none",\n'
         '  "method": "GET",\n'
         '  "path": "/payments/balance",\n'
         '  "status_code": 403,\n'
         '  "decision": "DENY",\n'
-        '  "reason": "lateral_movement_blocked"\n'
+        '  "reason": "no matching ALLOW rule (deny-by-default)",\n'
+        '  "duration_us": 14,\n'
+        '  "prev_hash": "9c82a10f...b712",\n'
+        '  "entry_hash": "e41f8c30...2a91"\n'
         "}"
     )
-    ax.text(8, 73, json_text, ha="left", va="top", fontfamily="monospace", fontsize=9.5, color="#f8fafc", linespacing=1.25)
+    ax.text(6.5, 74, jtxt, ha="left", va="top", fontfamily="monospace", fontsize=8.8, color="#f8fafc", linespacing=1.22)
 
-    # Explanation of fields on right
-    draw_box(ax, 63, 68, 32, 16, "Cryptographic Identity", "Derived strictly from verified X.509 cert\nNot forgeable by client headers", bg_color="#e0f2fe", border_color="#0284c7")
-    draw_box(ax, 63, 49, 32, 16, "Enforcement Reason", "Explains exactly why access was allowed\nor denied for digital forensics investigations", bg_color="#fee2e2", border_color="#ef4444")
-    draw_box(ax, 63, 30, 32, 16, "Append-Only Stream", "Writes with O_APPEND | O_CREATE\nProtected from retrospective log tampering", bg_color="#d1fae5", border_color="#059669")
+    draw_box(ax, 62, 66, 34, 18, "Cryptographic Hash Chaining",
+             "SHA-256(Index|TS|IP|ID|Backend|\nMethod|Path|Code|Dec|Reason|us|Prev)\nModifying 1 byte breaks all hashes",
+             bg_color="#e0f2fe", border_color="#0284c7", title_size=10.5, sub_size=8.8)
+    draw_box(ax, 62, 45, 34, 18, "Crash Recovery & Non-Blocking I/O",
+             "Buffered channel (10,000 cap) + worker\nStartup scans tail block to resume\nindex & prev_hash seamlessly",
+             bg_color="#d1fae5", border_color="#059669", title_size=10.5, sub_size=8.8)
+    draw_box(ax, 62, 24, 34, 18, "SOC Forensic Modal & Verifier",
+             "Live SSE push to Cyber-SOC UI\nOffline audit proof via:\n/app/verifyaudit (go run ./cmd/verifyaudit)",
+             bg_color="#ede9fe", border_color="#7c3aed", title_size=10.5, sub_size=8.8)
 
-    # Bottom Callout
-    ax.text(50, 14, "Forensic Compliance: Conforms to NIST SP 800-53 (AU-2 / AU-3 Audit Events) and ISO/IEC 27001 Access Auditing Standards",
-            ha="center", va="center", fontsize=10.5, fontweight="bold", color="#1e3a8a",
+    ax.text(50, 11, "Tamper Detection Unit Test (policy_test.go): Mutating 1 character in test_audit.log.jsonl triggers immediate verify failure.",
+            ha="center", va="center", fontsize=10, fontweight="bold", color="#1e3a8a",
             bbox=dict(facecolor="#eff6ff", edgecolor="#2563eb", boxstyle="round,pad=0.3"))
+    save_fig("10_Forensic_Audit_Log_JSONL_Architecture.png")
 
-    out_file = os.path.join(OUT_DIR, "10_Forensic_Audit_Log_JSONL_Architecture.png")
-    plt.tight_layout()
-    plt.savefig(out_file, dpi=220)
-    plt.close()
-    print("Generated 10")
 
-# ==============================================================================
-# 11: Latency Overhead Benchmark Comparison
-# ==============================================================================
+# 11: Empirical Benchmarks (Concurrent 50 Workers + Sequential Baseline)
 def render_11():
     fig, ax = setup_canvas(
-        "11: Empirical Performance — Latency Overhead Benchmark",
-        "500 Sequential Requests: Direct Backend (~0.75 ms) vs. ZetaShield Gateway (~1.35 ms) = 0.60 ms Enforcement Tax"
+        "11: Empirical Performance — Concurrent Stress & Sequential Latency",
+        "Measured via Go Engine (cmd/loadtest): 50 Concurrent Workers (2,000 Reqs) & 500 Sequential Calls"
     )
-
-    # Latency comparison visual bars
-    draw_box(ax, 10, 56, 36, 26, "DIRECT BACKEND (Unprotected)", "Baseline Plain HTTP Latency\nP50: ~0.75 ms\nP90: ~0.92 ms\nP99: ~1.15 ms\nZero Security / Flat Network", bg_color="#fee2e2", border_color="#ef4444", title_size=13)
-    draw_box(ax, 54, 56, 36, 26, "ZETASHIELD GATEWAY (mTLS + PBAC)", "Full Cryptographic Enforcement\nP50: ~1.35 ms\nP90: ~1.60 ms\nP99: ~1.98 ms\nmTLS + PBAC + Audit Logging", bg_color="#d1fae5", border_color="#059669", title_size=13)
-
-    # Overhead breakdown callout
-    draw_box(ax, 10, 24, 80, 24, "TOTAL SECURITY OVERHEAD: ~0.60 ms (Sub-Millisecond)",
+    draw_box(ax, 5, 52, 43, 31, "CONCURRENT BENCHMARK (50 Workers, 2,000 Reqs)",
              lines=[
-                 "• TLS Handshake & Cryptographic X.509 Verification: ~0.28 ms",
-                 "• In-Memory SPIFFE SAN Parsing & Map Lookup: ~0.08 ms",
-                 "• Deny-by-Default Policy Evaluation (RWMutex RLock): ~0.04 ms",
-                 "• Reverse Proxy Forwarding & JSONL Audit Append: ~0.20 ms",
-                 "• Total Added Latency: 0.60 ms — Imperceptible to Human Callers & Microservices!"
-             ], bg_color="#f1f5f9", border_color="#64748b", title_size=12, sub_size=10)
+                 "• Direct Backend  : 7,518.3 RPS | P50: 3.74ms",
+                 "                    P95: 10.05ms | P99: 121.17ms",
+                 "• ZetaShield V2.3 : 4,625.1 RPS | P50: 5.65ms",
+                 "                    P95: 32.55ms | P99: 133.21ms",
+                 "• Reliability     : 100.00% 200 OK | 0 Errors",
+                 "• Concurrent Overhead: +1.915ms median P50"
+             ], bg_color="#d1fae5", border_color="#059669", title_size=10.8, sub_size=9.2)
 
-    ax.text(50, 11, "Benchmark Methodology: 500 sequential requests using Python urllib with client certs; Host: Intel Core i7, 16GB RAM.",
-            ha="center", va="center", fontsize=10, fontstyle="italic", color="#475569")
+    draw_box(ax, 52, 52, 43, 31, "SEQUENTIAL ENFORCEMENT TAX (500 Reqs)",
+             lines=[
+                 "• Direct Baseline : 0.58ms Mean | 0.58ms P50",
+                 "• ZetaShield V2.3 : ~1.06ms Mean | ~1.06ms P50",
+                 "• Net Security Tax: ~0.478ms P50 overhead",
+                 "  (20% faster than V1.0 ~0.60ms via atomic.Pointer)",
+                 "• Atomic PBAC Lookup: ~10us (0 lock contention)",
+                 "• Multi-Threaded Python Backend: QUIET_LOGS=1"
+             ], bg_color="#e0f2fe", border_color="#0284c7", title_size=10.8, sub_size=9.2)
 
-    out_file = os.path.join(OUT_DIR, "11_Latency_Overhead_Benchmark_Comparison.png")
-    plt.tight_layout()
-    plt.savefig(out_file, dpi=220)
-    plt.close()
-    print("Generated 11")
+    draw_box(ax, 5, 16, 90, 28, "WHAT IS INCLUDED IN THAT 0.48ms - 1.92ms ENFORCEMENT BUDGET",
+             lines=[
+                 "1. Strict mTLS connection validation & X.509 certificate chain verification against Root CA",
+                 "2. SPIFFE URI SAN extraction + L7 path traversal validation + real-time kill-switch check",
+                 "3. Lock-free atomic.Pointer policy evaluation + sync.Map per-identity token bucket check",
+                 "4. Hop-2 HMAC-SHA256 signature generation (Method|Path|Identity) + persistent TCP pool forward",
+                 "5. Non-blocking SHA-256 hash-chained audit logging + live Cyber-SOC SSE telemetry broadcast"
+             ], bg_color="#f1f5f9", border_color="#64748b", title_size=10.8, sub_size=9.2)
 
-# ==============================================================================
-# 12: Design Evolution V0.1 -> V2.0
-# ==============================================================================
-def render_02_evo():
+    ax.text(50, 8, "Command: cd data-plane-proxy && ZS_DEFAULT_RATE_LIMIT=50000 ZS_DEFAULT_BURST=10000 go run ./cmd/loadtest -n 2000 -c 50",
+            ha="center", va="center", fontsize=9.2, fontfamily="monospace", color="#1e293b")
+    save_fig("11_Latency_Overhead_Benchmark_Comparison.png")
+
+
+# 12: Design Evolution V0.1 -> V2.3 Enterprise (Review 3)
+def render_12():
     fig, ax = setup_canvas(
-        "12: Systematic Engineering Evolution (V0.1 → V1.0 → V2.0)",
-        "Addressing Formal Review Feedback: From Theoretical Prototype to Production-Ready Gateway"
+        "12: Architecture Evolution (V0.1 -> V1.0 -> V2.0 -> V2.3 Enterprise)",
+        "Systematic Engineering Progression from Phase 1 Prototype to Review 3 Micro-CA & Cloud Platform"
     )
-
     phases = [
-        ("PHASE 1: V0.1 (Review 1)", "Sidecar Prototype", 
-         ["• 4-Hop sidecar mesh", "• High latency overhead (>4ms)", "• Complex deployment", "• Review 1 Feedback:", "  'Too complex, high latency'"],
+        ("V0.1 (Review 1)", "4-Hop Sidecar Stub",
+         ["• Python/SQLite control stub", "• 4 proxy hops (>15ms)", "• Single backend prototype", "• Review 1: 'Too heavy/slow'"],
          "#fee2e2", "#ef4444"),
-        ("PHASE 2: V1.0 (Interim)", "Consolidated Gateway",
-         ["• 2-Hop consolidated proxy", "• Go crypto/tls engine", "• Single backend prototype", "• Review 1 Feedback:", "  'Needs deployable isolation'"],
+        ("V1.0 - V2.0 (Rev 2)", "2-Hop Docker Mesh",
+         ["• Pure-Go L7 proxy (~0.60ms)", "• mTLS + SPIFFE SANs", "• Docker zeta-net + 19 tests", "• OpenSSL bash bootstrap"],
          "#fef3c7", "#f59e0b"),
-        ("PHASE 3: V2.0 (Current)", "Containerized Platform",
-         ["• Docker Compose mesh", "• zeta-net bridge isolation", "• Multi-backend routing", "• 7-Test adversarial suite", "• Status: Production-Ready!"],
-         "#d1fae5", "#059669")
+        ("V2.1 - V2.2 (Phase II)", "Enterprise + Cyber-SOC",
+         ["• atomic.Pointer + Hop-2 HMAC", "• SHA-256 ledger + Kill-Switch", "• Policy Studio + 4,625 RPS", "• AWS Cloud VPS bootstrap"],
+         "#dbeafe", "#2563eb"),
+        ("V2.3 (Review 3)", "Micro-CA & 6-Pillar Proof",
+         ["• Pure-Go zeta-ca (:8445)", "• Join tokens + SAN anti-spoof", "• enroll.py local CSR keygen", "• 6-pillar verify_enterprise.py"],
+         "#d1fae5", "#059669"),
     ]
+    for i, (t, sub, items, bg, bc) in enumerate(phases):
+        x = 3 + i * 24.2
+        draw_box(ax, x, 26, 21.5, 52, t, subtitle=sub, lines=items,
+                 bg_color=bg, border_color=bc, title_size=10.5, sub_size=8.8)
+        if i < 3:
+            draw_arrow(ax, x + 21.5, 52, x + 24.2, 52, "", color="#2563eb", lw=2.2)
 
-    for i, (title, sub, items, bg, bc) in enumerate(phases):
-        x = 6 + i * 31
-        draw_box(ax, x, 30, 26, 48, title, subtitle=sub, lines=items, bg_color=bg, border_color=bc, title_size=11.5, sub_size=9.5)
-        if i < 2:
-            draw_arrow(ax, x + 26, 54, x + 31, 54, "Iterate", color="#2563eb", lw=2.5)
+    ax.text(50, 12, "Release Milestone: Annotated Tag v2.3-enterprise | Dual-Module Go -race CI Green | Live AWS EC2 Verified",
+            ha="center", va="center", fontsize=10.2, fontweight="bold", color="#047857",
+            bbox=dict(facecolor="#ecfdf5", edgecolor="#059669", boxstyle="round,pad=0.35"))
+    save_fig("12_Design_Evolution_V01_to_V23.png")
 
-    ax.text(50, 16, "Key Lesson: Evolution from academic conceptualization to rigorous containerized engineering practice.",
-            ha="center", va="center", fontsize=11, fontweight="bold", color="#0f172a",
-            bbox=dict(facecolor="#ffffff", edgecolor="#cbd5e1", boxstyle="round,pad=0.3"))
 
-    out_file = os.path.join(OUT_DIR, "12_Design_Evolution_V01_to_V20.png")
-    plt.tight_layout()
-    plt.savefig(out_file, dpi=220)
-    plt.close()
-    print("Generated 12")
-
-# ==============================================================================
-# 13: Go Gateway Concurrency & Internals
-# ==============================================================================
+# 13: Go Concurrency & Internals Across Both Modules
 def render_13():
     fig, ax = setup_canvas(
-        "13: Go Data Plane Gateway — Concurrency & Internal Pipeline",
-        "High-Throughput Architecture: Goroutines, crypto/tls Listeners, and Sync Primitives"
+        "13: Dual-Module Pure-Go Concurrency & Internals (-race Verified)",
+        "Lock-Free Atomic Swaps, Non-Blocking Audit & Broadcast Channels, and Mutex-Protected Token Burn"
     )
-
-    draw_box(ax, 5, 52, 22, 30, "TLS Listener\n(:8443)", 
+    draw_box(ax, 4, 48, 29, 34, "Data Plane Ingress (:8443)",
              lines=[
-                 "• tls.Listen('tcp', ':8443')",
-                 "• ClientAuth: RequireAndVerify",
-                 "• ClientCAs: certPool",
-                 "• Spawns Goroutine per",
-                 "  incoming TCP connection"
-             ], bg_color="#e0f2fe", border_color="#0284c7")
+                 "• GetConfigForClient reads",
+                 "  activeTLSBundle atomic.Pointer",
+                 "• StartCertWatcher hot-swaps x509",
+                 "• Shared http.Transport pool",
+                 "  (256 max idle, 100/host)",
+                 "• Zero dropped TLS connections"
+             ], bg_color="#e0f2fe", border_color="#0284c7", title_size=10.8)
 
-    draw_box(ax, 32, 52, 34, 30, "Concurrent Worker Pipeline",
+    draw_box(ax, 35.5, 48, 29, 34, "Lock-Free State & Audit",
              lines=[
-                 "• Goroutine extracts TLS PeerCertificates",
-                 "• Parses URI SAN for SPIFFE ID",
-                 "• policyMu.RLock() (Concurrent Read)",
-                 "• Fast path: Slice iteration over rules",
-                 "• Matches prefix & method in < 0.05ms"
-             ], bg_color="#ede9fe", border_color="#7c3aed")
+                 "• activeSnapshot atomic.Pointer",
+                 "• identityLimiters sync.Map",
+                 "• dynamicRevoked sync.Map",
+                 "• audit.entryChan (10,000 buf)",
+                 "• Drop-safe SSE fan-out subscribers",
+                 "• Go -race test PASS (0 races)"
+             ], bg_color="#ede9fe", border_color="#7c3aed", title_size=10.8)
 
-    draw_box(ax, 71, 52, 24, 30, "Reverse Proxy Pool",
+    draw_box(ax, 67, 48, 29, 34, "Micro-CA Module (ca-server)",
              lines=[
-                 "• httputil.ReverseProxy",
-                 "• Reuses persistent TCP",
-                 "  connections to backends",
-                 "• Streaming response",
-                 "• Flush log asynchronously"
-             ], bg_color="#d1fae5", border_color="#059669")
+                 "• Zero external dependencies",
+                 "• Mutex deletes Join Token BEFORE",
+                 "  CSR parsing (10-goroutine replay",
+                 "  test -> 1 OK, 9 x 401)",
+                 "• RSA-4096 Root CA isolation",
+                 "• Queries GW before SVID renewal"
+             ], bg_color="#d1fae5", border_color="#059669", title_size=10.8)
 
-    draw_arrow(ax, 27, 67, 32, 67, "Spawn Goroutine", color="#0284c7")
-    draw_arrow(ax, 66, 67, 71, 67, "HTTP Forward", color="#059669")
+    draw_arrow(ax, 33, 65, 35.5, 65, "Goroutine", color="#0284c7")
+    draw_arrow(ax, 64.5, 65, 67, 65, "/api/v1/ca/*", color="#7c3aed")
 
-    # Sync primitive highlight
-    draw_box(ax, 10, 14, 80, 26, "CONCURRENCY PRIMITIVE: sync.RWMutex",
+    draw_box(ax, 4, 14, 92, 24, "CI RACE-DETECTOR PROOF (.github/workflows/ci.yml on ubuntu-latest, Go 1.21)",
              lines=[
-                 "• Read Lock (RLock): Held during checkPolicy(). Allows thousands of simultaneous requests without lock contention.",
-                 "• Write Lock (Lock): Held only during loadPolicy() on file update (< 0.05ms). Atomic hot-reload without downtime.",
-                 "• Zero Memory Leak: Ephemeral request structures garbage-collected; zero background buffering."
-             ], bg_color="#f1f5f9", border_color="#64748b", title_size=12, sub_size=10)
+                 "• data-plane-proxy    : go vet ./... && go build ./... && go test -v -race -count=1 ./...",
+                 "• control-plane/ca    : go vet ./... && go build ./... && go test -v -race -count=1 ./...",
+                 "• Ephemeral CA + leaf x509 bundles synthesized via t.TempDir() so CI runs 100% self-contained with zero pre-shared keys"
+             ], bg_color="#f1f5f9", border_color="#64748b", title_size=10.8, sub_size=9.2)
+    save_fig("13_Go_Gateway_Concurrency_and_Internals.png")
 
-    out_file = os.path.join(OUT_DIR, "13_Go_Gateway_Concurrency_and_Internals.png")
-    plt.tight_layout()
-    plt.savefig(out_file, dpi=220)
-    plt.close()
-    print("Generated 13")
 
-# ==============================================================================
-# 14: Live Demo Execution Playbook
-# ==============================================================================
+# 14: Review 3 Live Demo & AWS Cloud Execution Playbook
 def render_14():
     fig, ax = setup_canvas(
-        "14: Live Demonstration Playbook — 4-Step Execution Flow",
-        "Deterministic Step-by-Step Script to Prove Deployability, Isolation, Hot-Reload, and Forensics to the Panel"
+        "14: Review 3 Live Demonstration & Cloud VPS Execution Playbook",
+        "End-to-End Proof on Local 4-Container Mesh & AWS EC2 Ubuntu Deployment via SSH Tunnel"
     )
-
     steps = [
-        ("STEP 1: One-Command Launch", "docker compose up -d",
-         ["Spins up entire isolated mesh:", "• gateway container (:8443)", "• orders container (:9091)", "• payments container (:9092)", "• zeta-net bridge network"],
+        ("STEP 1: Mesh & CI", "make up && make race",
+         ["• 4 containers booted:", "  gateway, ca, orders, pay", "• Only :8443 host exposed", "• Dual Go -race suites green"],
          "#e0f2fe", "#0284c7"),
-        ("STEP 2: Isolation Proof", "curl localhost:9091",
-         ["Attempt direct access from host:", "• Host terminal -> :9091", "• Result: 'Connection Refused'", "• Physical proof that backends", "  are unroutable from host"],
-         "#fee2e2", "#ef4444"),
-        ("STEP 3: Hot-Reload Flex", "Edit policy.docker.yaml",
-         ["Comment out payments rule:", "• Gateway detects change < 1s", "• [policy] hot-reloaded logged", "• Next request: 403 Forbidden", "• Zero container restart!"],
-         "#fef3c7", "#f59e0b"),
-        ("STEP 4: Forensic Audit", "tail -n 5 audit.log.jsonl",
-         ["Inspect forensic ledger:", "• Shows timestamp & client IP", "• Shows caller SPIFFE identity", "• Shows DENY with exact reason", "• Cryptographic chain of custody"],
-         "#d1fae5", "#059669")
+        ("STEP 2: 6-Pillar Proof", "make verify-all",
+         ["• 7-test mTLS/PBAC matrix", "• 4-bridge & HMAC -> 401", "• Join token replay -> 401", "• Kill-switch & Learning mode"],
+         "#d1fae5", "#059669"),
+        ("STEP 3: SOC & PKI UI", "http://127.0.0.1:8444",
+         ["• Mint Join Token in modal", "• enroll.py local CSR sign", "• Live Policy Studio hot-push", "• Click hash block -> modal"],
+         "#ede9fe", "#7c3aed"),
+        ("STEP 4: AWS EC2 Live", "verify_enterprise --skip-docker",
+         ["• vps_setup.sh --configure-ufw", "• SSH tunnel :8444 / :8445", "• 25 red-team vectors fired", "• 44+ SHA-256 blocks verified"],
+         "#fef3c7", "#d97706"),
     ]
-
-    for i, (title, cmd, bullets, bg, bc) in enumerate(steps):
-        x = 4 + i * 24
-        draw_box(ax, x, 24, 22, 54, title, subtitle=cmd, lines=bullets, bg_color=bg, border_color=bc, title_size=11, sub_size=9)
+    for i, (t, cmd, bullets, bg, bc) in enumerate(steps):
+        x = 3.5 + i * 24
+        draw_box(ax, x, 24, 21.5, 54, t, subtitle=cmd, lines=bullets,
+                 bg_color=bg, border_color=bc, title_size=10.5, sub_size=8.8)
         if i < 3:
-            draw_arrow(ax, x + 22, 51, x + 24, 51, "", color="#64748b", lw=2.0)
+            draw_arrow(ax, x + 21.5, 51, x + 24, 51, "", color="#64748b", lw=2.0)
 
-    ax.text(50, 12, "Demonstration Objective: Definitively proves Review 1 critique ('Must be deployable and verifiable') is 100% resolved.",
-            ha="center", va="center", fontsize=11, fontweight="bold", color="#047857",
+    ax.text(50, 11, "Fallback & Verification: verifyaudit CLI + Pre-captured V2.3 SOC & PKI screenshots archived in report-images/",
+            ha="center", va="center", fontsize=10, fontweight="bold", color="#047857",
             bbox=dict(facecolor="#ecfdf5", edgecolor="#059669", boxstyle="round,pad=0.3"))
+    save_fig("14_Live_Demo_Execution_Playbook.png")
 
-    out_file = os.path.join(OUT_DIR, "14_Live_Demo_Execution_Playbook.png")
-    plt.tight_layout()
-    plt.savefig(out_file, dpi=220)
-    plt.close()
-    print("Generated 14")
-
-def mirror_assets():
-    print(f"Mirroring assets to {CEREBRO_MIRROR}...")
-    for f in os.listdir(OUT_DIR):
-        if f.endswith(".png") or f.endswith(".md") or f.endswith(".html"):
-            src = os.path.join(OUT_DIR, f)
-            dst = os.path.join(CEREBRO_MIRROR, f)
-            shutil.copy2(src, dst)
-    print("Mirror completed.")
 
 if __name__ == "__main__":
-    print("Rendering all 14 visual presentation assets...")
+    print("Rendering all 14 ZetaShield V2.3 Enterprise (Review 3) presentation diagrams...")
     render_01()
     render_02()
     render_03()
@@ -777,8 +683,7 @@ if __name__ == "__main__":
     render_09()
     render_10()
     render_11()
-    render_02_evo()
+    render_12()
     render_13()
     render_14()
-    mirror_assets()
-    print("All 14 presentation assets successfully rendered!")
+    print("All 14 Review 3 presentation diagrams rendered cleanly!")

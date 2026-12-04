@@ -15,7 +15,8 @@ The **ZetaShield Telemetry Dashboard** is a zero-dependency, real-time Security 
 - **1-Click Identity Kill-Switch:** Real-time RAM revocation interface. Operators can immediately cut off compromised service certificates in under 1 millisecond.
 - **Runtime Mode Switcher:** Seamlessly toggle between strict Zero-Trust enforcement (`ENFORCE`) and discovery mode (`LEARNING`) without restarting the gateway.
 - **Cryptographic Ledger Integrity Badge:** Continuous client-side attestation verifying that the SHA-256 tamper-evident hash chain remains completely unbroken.
-- **Policy Discovery Drawer:** Displays auto-synthesized YAML rules for unmapped traffic observed during Learning Mode, with 1-click clipboard export.
+- **Interactive Policy Studio (`Policies & Discovery`):** Auto-synthesizes candidate YAML rules during Learning Mode with **1-Click `Approve & Deploy`** (`POST /api/v1/policy/approve`) plus a live `policy.yaml` editor (`POST /api/v1/policy`).
+- **PKI & Attestation Studio:** Proxied over `:8444` (`/api/v1/ca/*`) to mint single-use bootstrap Join Tokens (`zs_join_...`), generate copyable `enroll.py` commands, and monitor live short-lived 24h SPIFFE SVIDs issued by `zeta-ca`.
 
 ---
 

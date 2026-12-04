@@ -51,7 +51,7 @@ def cmd_status():
     mode = data.get("mode", "enforce").upper()
 
     print("╔════════════════════════════════════════════════════════════════╗")
-    print(f"║  ZetaShield {data.get('version', 'V2.1')} Control Plane — Cluster Status          ║")
+    print(f"║  ZetaShield {data.get('version', 'V2.3')} Control Plane — Cluster Status          ║")
     print("╠════════════════════════════════════════════════════════════════╣")
     print(f"║  Active Mode : {mode:<47}║")
     print(f"║  Uptime      : {data.get('uptime_sec', 0):<5} seconds{' ' * 40}║")
