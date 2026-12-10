@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -43,6 +44,10 @@ func (w *statusCaptureResponseWriter) Flush() {
 
 // sharedTransport reuses persistent TCP connection pools across all reverse proxy instances.
 var sharedTransport = &http.Transport{
+	DialContext: (&net.Dialer{
+		Timeout:   2 * time.Second,
+		KeepAlive: 30 * time.Second,
+	}).DialContext,
 	MaxIdleConns:        256,
 	MaxIdleConnsPerHost: 100,
 	IdleConnTimeout:     90 * time.Second,

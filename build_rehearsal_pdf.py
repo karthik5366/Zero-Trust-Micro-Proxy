@@ -217,11 +217,11 @@ def create_rehearsal_pdf():
         ("05", "Consolidated 2-Hop Gateway & Hop-2 HMAC", "Sameep", "1.5m", "Diagram 04: mTLS Hop-1 + HMAC-SHA256 Hop-2 + header sanitization"),
         ("06", "Micro-CA, Join Tokens & SPIFFE mTLS", "Sahil", "2.0m", "Diagram 05: zeta-ca (:8445), enroll.py local CSR keygen, replay block, SAN trust"),
         ("07", "Lock-Free PBAC, Path Guard & Hot-Reload", "Subeer", "2.0m", "Diagrams 06 & 07: atomic.Pointer snapshot swaps, Policy Studio & Kill-Switch"),
-        ("08", "6-Minute Live Demonstration (Beats 1–6)", "Karthik (Lead)\n+ Subeer/Sameep", "6.0m", "Diagram 14: make verify-all, SOC Policy Studio, enroll.py, verifyaudit, EC2 proof"),
+        ("08", "6-Minute Live Demonstration (Beats 1–6)", "Karthik (Lead)\n+ Subeer/Sameep", "6.0m", "Diagram 14: verify_enterprise.py, SOC Policy Studio, enroll.py, verifyaudit, EC2 proof"),
         ("09", "Request Lifecycle Sequence (8-Stage)", "Subeer", "1.0m", "Diagram 08: End-to-end synchronous mTLS -> PBAC -> Rate Limit -> HMAC -> Ledger"),
         ("10", "6-Pillar Enterprise Verifier & 7-Test Matrix", "Sameep", "1.5m", "Diagram 09: verify_enterprise.py [200, TLS_REJECT, 403, 403, 200, TLS_REJECT, 503]"),
         ("11", "SHA-256 Cryptographic Audit Ledger & SOC", "Shaivyaa", "1.5m", "Diagram 10: 13-field hash chain, SSE stream, forensic modal, /app/verifyaudit"),
-        ("12", "Concurrent 4,625 RPS & Sub-ms Latency", "Karthik", "1.0m", "Diagram 11: ~0.478ms seq P50 overhead; 4,625.1 RPS at c=50 (P50=9.43ms)"),
+        ("12", "Concurrent 4,625 RPS & Sub-ms Latency", "Karthik", "1.0m", "Diagram 11: ~0.478ms seq P50 overhead; 4,625.1 RPS at c=50 (P50=5.65ms)"),
         ("13", "Four-Stage Evolution (V0.1 -> V2.3)", "Shaivyaa", "1.0m", "Diagram 12: Review 1 stub -> V2.0 mesh -> V2.2 SOC/HMAC -> V2.3 Micro-CA & EC2"),
         ("14", "Dual-Module Go Internals & -race CI", "Subeer", "1.0m", "Diagram 13: data-plane-proxy + ca-server pure stdlib, 18+ Test funcs under -race"),
         ("15", "Live AWS EC2 Cloud Deployment & V3.0 Path", "Shaivyaa", "1.0m", "vps_setup.sh, UFW lockdown, SSH tunnel, EC2 verification + HA/KMS V3.0 path"),
@@ -453,7 +453,7 @@ def create_rehearsal_pdf():
         "07", "Lock-Free PBAC, Path Guard & Hot-Reload", "Subeer", "2.0m",
         "Diagrams 06 & 07 (06_PBAC_Policy_Evaluation_Flowchart.png, 07_Hot_Reload_Engine_State_Machine.png)",
         [
-            "On every request, <code>CheckPolicyWithDecision</code> normalizes dot-segments via <code>path.Clean</code>—blocking traversal tricks like <code>/orders/../payments/</code>—checks our <code>sync.Map</code> Kill-Switch, enforces segment-boundary prefixes, and applies per-identity token-bucket limits.",
+            "On every request, <code>isSafePath</code> inspects both raw and URL-unescaped paths—rejecting <code>..</code> traversal tricks like <code>/orders/../payments/</code>, backslashes, and null bytes with HTTP 400—before <code>checkPolicy</code> checks our <code>sync.Map</code> Kill-Switch, enforces segment-boundary prefixes, and applies per-identity token-bucket limits.",
             "Most importantly, hot-reload via disk watching or Cyber-SOC Policy Studio builds a completely validated <code>GatewaySnapshot</code> off-path and performs a lock-free atomic swap via <code>sync/atomic.Pointer[GatewaySnapshot]</code>. Zero goroutine lock contention on reads, and bad YAML aborts cleanly without dropping live connections."
         ],
         "Policy updates, Learning Mode toggles, and 1-Click Kill-Switch revocations apply live in microseconds with zero dropped traffic."
@@ -463,7 +463,7 @@ def create_rehearsal_pdf():
         "08", "6-Minute Live Demonstration Execution", "Karthik + Team", "6.0m",
         "Diagram 14 (14_Live_Demo_Execution_Playbook.png) -> Switch to Terminal + Chrome SOC UI",
         [
-            "We now transition to the live system. We will bring up the 4-container mesh, run the 6-pillar automated verifier (<code>make verify-all</code>), enroll a new workload without moving any private key via <code>enroll.py</code>, promote a shadowed route live in Cyber-SOC Policy Studio, trigger a 1-click Kill-Switch block, and verify the SHA-256 ledger."
+            "We now transition to the live system. We will bring up the 4-container mesh, run the 6-pillar automated verifier (<code>scripts/verify_enterprise.py</code>), enroll a new workload without moving any private key via <code>enroll.py</code>, promote a shadowed route live in Cyber-SOC Policy Studio, trigger a 1-click Kill-Switch block, and verify the SHA-256 ledger."
         ],
         "Every slide claim will now be proven live on Docker Desktop and Chrome Cyber-SOC—backed by AWS EC2 evidence."
     )
@@ -481,7 +481,7 @@ def create_rehearsal_pdf():
         "10", "6-Pillar Enterprise Verifier & Adversarial Suite", "Sameep", "1.5m",
         "Diagram 09 (09_The_7_Test_Adversarial_Suite_Matrix.png)",
         [
-            "Rather than cherry-picking curl commands, V2.3 ships a single-command master verifier—<code>scripts/verify_enterprise.py</code> (<code>make verify-all</code>)—that tests all 6 security pillars sequentially.",
+            "Rather than cherry-picking curl commands, V2.3 ships a single-command master verifier—<code>scripts/verify_enterprise.py</code> (or <code>make verify-all</code> on Linux)—that tests all 6 security pillars sequentially.",
             "Pillar 1 executes the 7-test matrix (<code>200, TLS_REJECT, 403, 403, 200, TLS_REJECT, 503</code>). Pillar 2 proves kernel port isolation and Hop-2 unsigned <code>401</code> rejection. Pillars 3–6 prove join-token anti-replay, control auth <code>401</code>, Kill-Switch revocation, Learning Mode capture, and <code>/app/verifyaudit</code> hash-chain math."
         ],
         "One command proves TLS authentication, PBAC, kernel isolation, Micro-CA anti-replay, Kill-Switch, and ledger math."
@@ -501,8 +501,8 @@ def create_rehearsal_pdf():
         "12", "Concurrent 4,625 RPS & Sub-ms Overhead", "Karthik", "1.0m",
         "Diagram 11 (11_Latency_Overhead_Benchmark_Comparison.png)",
         [
-            "Security is pointless if it stalls traffic. Using <code>cmd/loadtest</code> on sequential requests, direct backend baseline measured <code>~0.750ms</code> vs ZetaShield mTLS Gateway at <code>~1.228ms</code>—an empirical added overhead of only <b>~0.478ms P50</b>.",
-            "Under 50 concurrent workers firing 2,000 requests with <code>sharedTransport</code> pooling and lock-free atomic lookups, ZetaShield sustained <b>4,625.1 RPS</b> with zero errors and <code>P50 = 9.43ms</code>."
+            "Security is pointless if it stalls traffic. Using <code>cmd/loadtest</code> on sequential requests, direct backend baseline measured <code>0.58ms</code> vs ZetaShield mTLS Gateway at <code>~1.06ms</code>—an empirical added overhead of only <b>~0.478ms P50</b>.",
+            "Under 50 concurrent workers firing 2,000 requests with <code>sharedTransport</code> pooling and lock-free atomic lookups, ZetaShield sustained <b>4,625.1 RPS</b> (vs 7,518.3 RPS direct) with zero errors and <code>P50 = 5.65ms</code> (direct 3.74ms)."
         ],
         "ZetaShield adds under half a millisecond per sequential call and scales cleanly past 4,600 requests per second under concurrency."
     )
@@ -580,9 +580,9 @@ def create_rehearsal_pdf():
     add_demo_beat(
         "BEAT 1: 4-Container Mesh & Zero Host-Port Proof", "Karthik", "1.0m",
         [
-            "make up",
+            "docker compose up --build -d",
             "docker ps --format \"table {{.Names}}\\t{{.Ports}}\"",
-            "curl -sS http://localhost:9091/orders/ || echo \"BLOCKED: internal-only bridge\"",
+            "curl.exe -sS http://localhost:9091/orders/; if ($LASTEXITCODE -ne 0) { \"BLOCKED: internal-only bridge\" }",
         ],
         "\"Four containers start cleanly: zeta-gateway, zeta-ca, zeta-orders, and zeta-payments. Only 8443 is public; 8444/8445 bind to loopback; and curling orders directly refuses because backends have zero host ports.\"",
         "Only 8443 exposed on 0.0.0.0; curl exits with Connection Refused.",
@@ -591,8 +591,8 @@ def create_rehearsal_pdf():
     add_demo_beat(
         "BEAT 2: 1-Command 6-Pillar Enterprise Verification", "Sameep", "1.2m",
         [
-            "make verify-all",
-            "# Runs scripts/verify_enterprise.py across Pillars 1-6",
+            "python scripts/verify_enterprise.py",
+            "# Runs Pillars 1-6 (or `make verify-all` on Linux/macOS)",
         ],
         "\"Instead of cherry-picking tests, our master verifier proves the 7-test mTLS matrix, 4-bridge HMAC guard (401 without proxy), Micro-CA token replay block, Kill-Switch (403 -> 200), Learning Mode discovery, and SHA-256 ledger integrity.\"",
         "ALL 6 ENTERPRISE SECURITY PILLARS VERIFIED.",
@@ -623,8 +623,8 @@ def create_rehearsal_pdf():
     add_demo_beat(
         "BEAT 5: Red-Team Telemetry & SHA-256 Ledger Audit", "Shaivyaa", "0.8m",
         [
-            "make redteam",
-            "make verify-ledger",
+            "python mock-apps/redteam_sim.py --count 20",
+            "docker exec zeta-gateway /app/verifyaudit -file /app/logs/audit.log.jsonl",
             "# Click any red/green row in Cyber-SOC -> inspect SHA-256 prev_hash/entry_hash",
         ],
         "\"Firing 20 mixed red-team vectors fills the live ledger and attack counters. Every log row hashes prev_hash into entry_hash, verified cryptographically by verifyaudit inside the container.\"",
@@ -634,7 +634,9 @@ def create_rehearsal_pdf():
     add_demo_beat(
         "BEAT 6: 4,625 RPS Benchmark & AWS EC2 Cloud Proof", "Karthik", "0.8m",
         [
-            "make bench",
+            "$env:ZS_DEFAULT_RATE_LIMIT=\"50000\"; $env:ZS_DEFAULT_BURST=\"10000\"; docker compose up -d gateway",
+            "cd data-plane-proxy; go run ./cmd/loadtest -n 2000 -c 50; cd ..",
+            "# Restore default limit after bench: Remove-Item Env:ZS_DEFAULT_*; docker compose up -d gateway",
             "# Fallback/Cloud Visual: show report-images/zetashield_v23_pki_ledger_167.jpg",
         ],
         "\"Under 50 concurrent goroutines firing 2,000 requests, ZetaShield sustains ~4,600+ RPS at single-digit P50 latency (~0.478ms sequential overhead). On AWS EC2 with UFW + SSH tunnel, all remote pillars also passed with 44+ verified blocks.\"",
@@ -675,7 +677,7 @@ def create_rehearsal_pdf():
         ("Q10. How does your SHA-256 audit ledger detect tampering if someone owns the host disk? (Shaivyaa)",
          "Every audit entry links the prior line's SHA-256 digest via payload = Index|Timestamp|...|DurationUS|PrevHash. Changing any past field invalidates every subsequent entry_hash, caught immediately by cmd/verifyaudit. If an attacker owns root on the host they could recompute the whole file from genesis unless anchors are streamed off-host—so V3.0 pairs this with external WORM/Syslog shipping."),
         ("Q11. How do you stop path traversal attacks like GET /orders/../payments/pay? (Subeer)",
-         "Before PBAC lookup or reverse proxy forwarding, main.go cleans req.URL.Path using Go's canonical path.Clean and rejects requests containing '..' or mismatching cleaned paths (HTTP 400 Bad Request + DENY audit entry). Also matchPathPrefix enforces segment boundaries so '/orders' never falsely matches '/orders-admin'."),
+         "Before PBAC lookup or reverse proxy forwarding, isSafePath in main.go inspects both raw req.URL.Path and its URL-unescaped form, rejecting '..', backslashes, or null bytes immediately (HTTP 400 Bad Request + DENY audit entry) before checkPolicy runs. Also matchPathPrefix enforces segment boundaries so '/orders' never falsely matches '/orders-admin'."),
         ("Q12. What triggers TLS_REJECT (495) vs HTTP 403 vs HTTP 429 vs HTTP 503? (Sameep)",
          "TLS_REJECT happens inside Go's tls.Config handshake (GetConfigForClient / VerifyPeerCertificate) when no cert is presented or the cert chains to an untrusted CA. HTTP 403 comes from L7 PBAC / Kill-Switch denial on an authenticated SAN. HTTP 429 triggers when a service exhausts its TokenBucket. HTTP 503 triggers from ReverseProxy.ErrorHandler when an authorized backend is down (fail-closed)."),
         ("Q13. Why do 8444 and 8445 bind to 127.0.0.1 instead of internal Docker or mTLS? (Karthik)",
@@ -721,7 +723,7 @@ def create_rehearsal_pdf():
          Paragraph("Go L7 proxy &amp; Hop-2 HMAC, 4-bridge Docker topology, AWS EC2 deployment + UFW/SSH tunnel, 4,625 RPS &amp; 0.478ms benchmarks, SPOF/HA trade-offs.", table_cell),
          Paragraph("Internal YAML parser -> Subeer; Micro-CA CSR math -> Sahil; SOC DOM -> Shaivyaa.", table_cell)],
         [Paragraph("<b>Subeer</b><br/>(23BCY10143)", table_cell_bold),
-         Paragraph("atomic.Pointer snapshot swaps, path.Clean &amp; segment boundary matching, token-bucket limiter, Policy Studio push/approve APIs, 13 data-plane tests.", table_cell),
+         Paragraph("atomic.Pointer snapshot swaps, isSafePath &amp; segment boundary matching, token-bucket limiter, Policy Studio push/approve APIs, 13 data-plane tests.", table_cell),
          Paragraph("Micro-CA token store -> Sahil; Red-team sim -> Sameep.", table_cell)],
         [Paragraph("<b>Sahil</b><br/>(23BCY10043)", table_cell_bold),
          Paragraph("zeta-ca (:8445), single-use Join Tokens, burn-before-parse mutex race fix, enroll.py local RSA keygen + CSR SAN anti-spoofing, ca_test.go (5 race tests).", table_cell),
@@ -757,7 +759,7 @@ def create_rehearsal_pdf():
          Paragraph("Every member reads Slides 01–16 aloud once with stopwatch.", table_cell),
          Paragraph("Slides fit under 18m total.", table_cell)],
         [Paragraph("<b>T-2 Days</b><br/>6-Beat Demo", table_cell_bold),
-         Paragraph("Run make up, make verify-all, enroll.py, Policy Studio approve, Kill-Switch, make redteam, make bench cleanly.", table_cell),
+         Paragraph("Run docker compose up, verify_enterprise.py, enroll.py, Policy Studio approve, Kill-Switch, redteam_sim.py, and cmd/loadtest cleanly.", table_cell),
          Paragraph("Zero typos; 6 beats finish &lt; 6m.", table_cell)],
         [Paragraph("<b>T-1 Day</b><br/>Hostile Viva", table_cell_bold),
          Paragraph("Full dress rehearsal + rapid-fire Q1–Q20 ambush including honest V3.0 gaps (sync.Map revocation, single-node SPOF).", table_cell),
@@ -787,13 +789,13 @@ def create_rehearsal_pdf():
     checklist_data = [
         [Paragraph("Phase / Time", table_hdr), Paragraph("Action Item & Security Hygiene", table_hdr), Paragraph("Owner", table_hdr)],
         [Paragraph("<b>T-30 min</b><br/>Docker &amp; Certs", table_cell),
-         Paragraph("• Start Docker Desktop (<code>docker info</code>). Pre-build mesh: <code>make up</code> then <code>make down</code> so layers are cached.<br/>"
-                   "• Verify local certs exist (<code>make certs</code> if fresh) and local <code>.env</code> is NOT shared on screen.<br/>"
-                   "• Run dual-module unit + race sanity: <code>make race</code>.", table_cell),
+         Paragraph("• Start Docker Desktop (<code>docker info</code>). Pre-build mesh: <code>docker compose up --build -d</code> then <code>docker compose down</code> so layers are cached.<br/>"
+                   "• Verify local certs exist (run <code>./certs/issue_cert.sh</code> in Git Bash if expired) and local <code>.env</code> is NOT shared on screen.<br/>"
+                   "• Run dual-module unit + race sanity: <code>go test -race -count=1 ./...</code> in <code>data-plane-proxy</code> and <code>control-plane/ca-server</code>.", table_cell),
          Paragraph("Karthik / Sameep", table_cell_bold)],
         [Paragraph("<b>T-20 min</b><br/>Screen Layout", table_cell),
-         Paragraph("• Terminal 1: Root repo for <code>make up</code>, <code>make verify-all</code>, <code>make redteam</code>, <code>make bench</code>.<br/>"
-                   "• Terminal 2: Ready for <code>mint-token</code> + <code>enroll.py</code> &amp; <code>make verify-ledger</code>.<br/>"
+         Paragraph("• Terminal 1: Root repo for <code>docker compose up -d</code>, <code>python scripts/verify_enterprise.py</code>, <code>redteam_sim.py</code>, <code>cmd/loadtest</code>.<br/>"
+                   "• Terminal 2: Ready for <code>mint-token</code> + <code>enroll.py</code> &amp; <code>docker exec zeta-gateway /app/verifyaudit -file /app/logs/audit.log.jsonl</code>.<br/>"
                    "• Browser Tab 1: <code>http://localhost:8444/</code> (Cyber-SOC); Tab 2: <code>review-assets/index.html</code> Deck; Tab 3: GitHub CI green.", table_cell),
          Paragraph("Karthik / Shaivyaa", table_cell_bold)],
         [Paragraph("<b>T-10 min</b><br/>Fallbacks", table_cell),

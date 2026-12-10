@@ -420,7 +420,7 @@ def main():
         ["Team Members", "Subeer Srivastava (23BCY10143), Sahil Shankar Thakkar (23BCY10043), Shaivyaa Sharma (23BCY10020), Sameep Upadhyay (23BCY10187)"],
         ["Repository Root", r"C:\Users\karth\Downloads\Projects\Zero-Trust-Micro-Proxy"],
         ["Dual Go Modules", "data-plane-proxy (1 ext dep: yaml.v3) & control-plane/ca-server (0 ext deps)"],
-        ["Empirical Performance", "~0.478 ms sequential P50 tax (0.750ms direct vs 1.228ms gateway) | 4,625.1 RPS at c=50 (P50 = 9.43 ms)"],
+        ["Empirical Performance", "~0.478 ms sequential P50 tax (0.58ms direct vs ~1.06ms gateway) | 4,625.1 RPS at c=50 (P50 = 5.65 ms vs 7,518.3 RPS / 3.74 ms direct)"],
         ["Dossier Edition Date", "December 2026 (Sanitized Zero-Secret Review 3 Export)"],
     ]
     add_table(doc, meta_headers, meta_rows, [Inches(2.3), Inches(4.7)])
@@ -457,7 +457,7 @@ def main():
         ["Pillar 3: Micro-CA & Anti-Replay", "Mint single-use Join Token -> enroll.py local RSA keygen & CSR -> replay token fails 401 -> CSR SAN spoofing blocked."],
         ["Pillar 4: Control Auth & Kill-Switch", "Constant-time X-ZetaShield-Admin-Token enforcement (401 without token) + sub-ms 1-click revoke (403 -> restore 200)."],
         ["Pillar 5: Learning Mode & Live Approve", "Toggle mode=learning -> capture SHADOW_DENY flow safely -> promote rule via Policy Studio -> restore enforce (403 -> 200)."],
-        ["Pillar 6: SHA-256 Ledger Integrity", "13-field chained JSONL ledger continuously verified by /api/v1/audit/verify and /app/verifyaudit CLI."],
+        ["Pillar 6: SHA-256 Ledger Integrity", "13-field chained JSONL ledger continuously verified by GET /api/v1/status and /app/verifyaudit CLI."],
     ]
     add_table(doc, ["Security Pillar", "Verified Implementation Proof"], pillars, [Inches(2.4), Inches(4.6)])
 
@@ -762,7 +762,7 @@ def main():
         ("05_mTLS_Handshake_and_SPIFFE_SAN_Extraction.png", "Diagram 05: Micro-CA Enrollment, Single-Use Join Tokens & SPIFFE mTLS",
          "Shows local CSR keygen (enroll.py), burn-before-parse join token protection, SAN anti-spoofing, and TLS 1.3 handshake."),
         ("06_PBAC_Policy_Evaluation_Flowchart.png", "Diagram 06: Path Guard, Kill-Switch, Token-Bucket & PBAC Pipeline",
-         "Traces path.Clean traversal guard, sync.Map Kill-Switch, segment boundary check, and Learning Mode SHADOW_DENY."),
+         "Traces isSafePath traversal guard, sync.Map Kill-Switch, segment boundary check, and Learning Mode SHADOW_DENY."),
         ("07_Hot_Reload_Engine_State_Machine.png", "Diagram 07: Lock-Free atomic.Pointer Swap & Policy Studio Hot-Reload",
          "Illustrates off-path snapshot construction and lock-free pointer swaps via both disk watch and Control API."),
         ("08_Request_Lifecycle_Sequence_Diagram.png", "Diagram 08: Chronological 8-Stage Request Sequence",
@@ -858,7 +858,7 @@ def main():
         ["Cryptographic Identity", "Unforgeable X.509 SPIFFE URI SAN; 24h SVIDs from isolated zeta-ca.", "PASS"],
         ["Micro-CA Anti-Replay", "Mutex-locked burn-before-parse single-use Join Tokens; 10-goroutine test.", "PASS"],
         ["Transport & Kernel Isolation", "tls.RequireAndVerifyClientCert + 4 internal Docker bridges + Hop-2 HMAC.", "PASS"],
-        ["PBAC & Lock-Free Reload", "atomic.Pointer[GatewaySnapshot] + path.Clean guard + Policy Studio API.", "PASS"],
+        ["PBAC & Lock-Free Reload", "atomic.Pointer[GatewaySnapshot] + isSafePath guard + Policy Studio API.", "PASS"],
         ["Forensic Non-Repudiation", "13-field SHA-256 chained audit.log.jsonl verified by cmd/verifyaudit.", "PASS"],
         ["Performance & Concurrency", "~0.478ms seq P50 overhead; 4,625.1 RPS at c=50 with 0 failed calls.", "PASS"],
         ["Cloud & Key Hygiene", "Sanitized repo (.gitignore), UFW + SSH-tunneled AWS EC2 validation.", "PASS"],
