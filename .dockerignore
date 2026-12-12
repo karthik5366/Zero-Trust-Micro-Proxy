@@ -1,0 +1,23 @@
+# Explicit build allow-list. No private state, academic archives or keys.
+**
+!data-plane-proxy/
+!data-plane-proxy/**
+!control-plane/
+!control-plane/ca-server/
+!control-plane/ca-server/**
+!telemetry-dashboard/
+!telemetry-dashboard/**
+!mock-apps/
+!mock-apps/orders_api.py
+!mock-apps/payments_api.py
+**/.env
+**/*.pem
+**/*.csr
+**/*.key
+**/*.jsonl
+**/*.exe
+**/__pycache__
+**/revocations.json
+**/issued.json
+data-plane-proxy/data-plane-proxy
+control-plane/ca-server/ca-server
