@@ -5,13 +5,16 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -290,9 +293,14 @@ func TestExpiredTokenAndUnauthorizedMint(t *testing.T) {
 
 func TestRenewalAndRevocationBlock(t *testing.T) {
 	var gatewayRevoked atomic.Bool
+	var invalidReply atomic.Bool
 	mockGateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v1/status" {
+		if r.URL.Path != "/api/v1/revocations" || r.Header.Get("X-ZetaShield-Admin-Token") != "test-ca-admin-token" {
 			http.NotFound(w, r)
+			return
+		}
+		if invalidReply.Load() {
+			w.Write([]byte("{}"))
 			return
 		}
 		revoked := []string{}
@@ -309,7 +317,7 @@ func TestRenewalAndRevocationBlock(t *testing.T) {
 
 	// Bootstrap initial cert for payments-service
 	tok := mintTokenViaHTTP(t, h, adminToken, "payments-service")
-	_, csr1 := makeTestCSR(t, "payments-service", nil)
+	currentKey, csr1 := makeTestCSR(t, "payments-service", nil)
 	signBody, _ := json.Marshal(map[string]string{"token": tok, "csr_pem": csr1})
 	signReq := httptest.NewRequest(http.MethodPost, "/ca/v1/sign", bytes.NewReader(signBody))
 	signRec := httptest.NewRecorder()
@@ -322,30 +330,126 @@ func TestRenewalAndRevocationBlock(t *testing.T) {
 	}
 	_ = json.Unmarshal(signRec.Body.Bytes(), &bootResp)
 
-	// 1. Valid renewal while unrevoked -> 200 OK
-	_, csr2 := makeTestCSR(t, "payments-service", nil)
-	renewBody, _ := json.Marshal(map[string]string{
-		"current_cert_pem": bootResp.CertPEM,
-		"csr_pem":          csr2,
-	})
-	renewReq := httptest.NewRequest(http.MethodPost, "/ca/v1/renew", bytes.NewReader(renewBody))
-	renewRec := httptest.NewRecorder()
-	h.ServeHTTP(renewRec, renewReq)
-	if renewRec.Code != http.StatusOK {
-		t.Fatalf("expected renewal to succeed while active, got %d (%s)", renewRec.Code, renewRec.Body.String())
+	certBlock, _ := pem.Decode([]byte(bootResp.CertPEM))
+	current, err := x509.ParseCertificate(certBlock.Bytes)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	// 2. Revoke identity on Gateway -> /ca/v1/renew MUST fail closed with 403 Forbidden
-	gatewayRevoked.Store(true)
+	nextKey, csr2 := makeTestCSR(t, "payments-service", nil)
 	_, csr3 := makeTestCSR(t, "payments-service", nil)
-	revokedRenewBody, _ := json.Marshal(map[string]string{
-		"current_cert_pem": bootResp.CertPEM,
-		"csr_pem":          csr3,
-	})
-	revReq := httptest.NewRequest(http.MethodPost, "/ca/v1/renew", bytes.NewReader(revokedRenewBody))
-	revRec := httptest.NewRecorder()
-	h.ServeHTTP(revRec, revReq)
-	if revRec.Code != http.StatusForbidden {
-		t.Fatalf("SECURITY VIOLATION: expected revoked renewal -> 403 Forbidden, got %d (%s)", revRec.Code, revRec.Body.String())
+	proof := func(key *ecdsa.PrivateKey, csrPEM string) string {
+		req, err := parseAndVerifyCSR(csrPEM)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := sha256.Sum256(renewalMessage(current, req))
+		sig, err := ecdsa.SignASN1(rand.Reader, key, m[:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return base64.StdEncoding.EncodeToString(sig)
+	}
+	renew := func(csr, signature string, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		body, _ := json.Marshal(map[string]string{"current_cert_pem": bootResp.CertPEM, "csr_pem": csr, "proof_b64": signature})
+		res := httptest.NewRecorder()
+		h.ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/ca/v1/renew", bytes.NewReader(body)))
+		if res.Code != want {
+			t.Fatalf("renewal wanted HTTP %d, got %d: %s", want, res.Code, res.Body.String())
+		}
+		return res
+	}
+	valid := proof(currentKey, csr2)
+	renew(csr2, "", 401)
+	renew(csr2, proof(nextKey, csr2), 401)
+	renew(csr3, valid, 401)
+	gatewayRevoked.Store(true)
+	renew(csr2, valid, 403)
+	gatewayRevoked.Store(false)
+	invalidReply.Store(true)
+	renew(csr2, valid, 503)
+	invalidReply.Store(false)
+	res := renew(csr2, valid, 200)
+	var reply struct {
+		CertPEM string `json:"cert_pem"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &reply); err != nil {
+		t.Fatal(err)
+	}
+	blk, _ := pem.Decode([]byte(reply.CertPEM))
+	leaf, err := x509.ParseCertificate(blk.Bytes)
+	if err != nil || !nextKey.PublicKey.Equal(leaf.PublicKey) || leaf.URIs[0].String() != current.URIs[0].String() {
+		t.Fatal("replacement certificate did not preserve identity and take new key")
+	}
+	renew(csr2, valid, 409)
+
+	// Restart with a pending join, then prove the audit registry survives but the token does not.
+	pending := mintTokenViaHTTP(t, h, adminToken, "next-service")
+	b, err := os.ReadFile(ca.registryPath())
+	if err != nil || bytes.Contains(b, []byte(pending)) || bytes.Contains(b, []byte(tok)) || bytes.Contains(b, []byte(adminToken)) {
+		t.Fatal("unexpected registry content")
+	}
+	reopened, err := NewCAServer(ca.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h = reopened.Handler()
+	if len(reopened.tokens) != 0 || len(reopened.issued) != 2 || reopened.issued[1].Type != "renewal" || reopened.issued[1].ExpiresAtTime.IsZero() {
+		t.Fatal("restart did not retain only issuance metadata")
+	}
+	reqBody, _ := json.Marshal(map[string]string{"token": pending, "csr_pem": csr3})
+	signAfter := httptest.NewRecorder()
+	h.ServeHTTP(signAfter, httptest.NewRequest(http.MethodPost, "/ca/v1/sign", bytes.NewReader(reqBody)))
+	if signAfter.Code != 401 {
+		t.Fatal("pending join survived a restart")
+	}
+	renew(csr2, valid, 409)
+	mockGateway.Close()
+	renew(csr3, proof(currentKey, csr3), 503)
+}
+
+func TestRegistryErrorsAndConfiguration(t *testing.T) {
+	ca, admin := setupTestCA(t, "")
+	if _, status, err := ca.isIdentityRevoked(spiffePrefix+"app", "app"); err == nil || status != 503 {
+		t.Fatal("renewal check silently bypassed when gateway missing")
+	}
+	cfg := ca.cfg
+	cfg.AdminToken = ""
+	if _, err := NewCAServer(cfg); err == nil {
+		t.Fatal("server permitted missing admin token")
+	}
+	for _, name := range []string{"spiffe://elsewhere/ns/default/sa/worker", "a/b", "a?extra", "../billing"} {
+		if _, _, err := normalizeServiceAndSPIFFE(name); err == nil {
+			t.Errorf("invalid identity %q accepted", name)
+		}
+	}
+	dir := ca.cfg.StateDir
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, []byte("unavailable"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	tok := mintTokenViaHTTP(t, ca.Handler(), admin, "example")
+	_, csr := makeTestCSR(t, "example", nil)
+	body, _ := json.Marshal(map[string]string{"token": tok, "csr_pem": csr})
+	sign := httptest.NewRecorder()
+	ca.Handler().ServeHTTP(sign, httptest.NewRequest(http.MethodPost, "/ca/v1/sign", bytes.NewReader(body)))
+	if sign.Code != 500 || len(ca.issued) != 0 || bytes.Contains(sign.Body.Bytes(), []byte("BEGIN CERTIFICATE")) {
+		t.Fatal("issued despite registry write failure")
+	}
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, broken := range []string{"[", "null", "[{}]"} {
+		if err := os.WriteFile(ca.registryPath(), []byte(broken), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewCAServer(ca.cfg); err == nil {
+			t.Fatalf("accepted invalid registry %q", broken)
+		}
 	}
 }

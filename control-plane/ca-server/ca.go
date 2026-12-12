@@ -4,9 +4,11 @@ import (
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/subtle"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
@@ -18,6 +20,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +32,7 @@ const spiffePrefix = "spiffe://zetashield.local/ns/default/sa/"
 type Config struct {
 	CACertPath         string
 	CAKeyPath          string
+	StateDir           string
 	AutoInitCA         bool
 	AdminToken         string
 	GatewayControlURL  string
@@ -57,6 +61,7 @@ type IssuedRecord struct {
 	ExpiresAtTime   time.Time `json:"-"`
 	TTLRemainingSec int64     `json:"ttl_remaining_sec"`
 	Type            string    `json:"type"` // "bootstrap" or "renewal"
+	RenewalID       string    `json:"renewal_id,omitempty"`
 }
 
 // CAServer implements a zero-dependency SPIFFE-aware PKI & attestation server.
@@ -67,15 +72,22 @@ type CAServer struct {
 	caCertPEM []byte
 	caPool    *x509.CertPool
 
-	mu     sync.Mutex
-	tokens map[string]JoinToken
-	issued []IssuedRecord
+	mu       sync.Mutex
+	tokens   map[string]JoinToken
+	issued   []IssuedRecord
+	renewals map[string]bool
 
 	httpClient *http.Client
 }
 
 // NewCAServer loads (or optionally initializes) the Root CA and constructs a CAServer.
 func NewCAServer(cfg Config) (*CAServer, error) {
+	if strings.TrimSpace(cfg.AdminToken) == "" {
+		return nil, errors.New("set ZS_ADMIN_TOKEN to the shared gateway admin token")
+	}
+	if cfg.StateDir == "" {
+		cfg.StateDir = filepath.Join(filepath.Dir(cfg.CAKeyPath), ".ca-state")
+	}
 	if cfg.DefaultTokenWindow <= 0 {
 		cfg.DefaultTokenWindow = 5 * time.Minute
 	}
@@ -85,6 +97,9 @@ func NewCAServer(cfg Config) (*CAServer, error) {
 
 	if cfg.AutoInitCA {
 		if _, err := os.Stat(cfg.CACertPath); errors.Is(err, os.ErrNotExist) {
+			if _, keyErr := os.Stat(cfg.CAKeyPath); !errors.Is(keyErr, os.ErrNotExist) {
+				return nil, errors.New("refusing to overwrite an existing CA key without its certificate")
+			}
 			if err := initRootCA(cfg.CACertPath, cfg.CAKeyPath); err != nil {
 				return nil, fmt.Errorf("auto-init root CA failed: %w", err)
 			}
@@ -113,18 +128,29 @@ func NewCAServer(cfg Config) (*CAServer, error) {
 		return nil, fmt.Errorf("parse CA private key: %w", err)
 	}
 
+	if !caCert.IsCA || caCert.KeyUsage&x509.KeyUsageCertSign == 0 {
+		return nil, errors.New("configured certificate cannot sign certificates")
+	}
+	if key, ok := caKey.Public().(interface{ Equal(crypto.PublicKey) bool }); !ok || !key.Equal(caCert.PublicKey) {
+		return nil, errors.New("CA private key does not match certificate")
+	}
 	pool := x509.NewCertPool()
 	pool.AddCert(caCert)
 
-	return &CAServer{
+	s := &CAServer{
 		cfg:        cfg,
 		caCert:     caCert,
 		caKey:      caKey,
 		caCertPEM:  caCertPEM,
 		caPool:     pool,
 		tokens:     make(map[string]JoinToken),
-		httpClient: &http.Client{Timeout: 2 * time.Second},
-	}, nil
+		renewals:   make(map[string]bool),
+		httpClient: &http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+	}
+	if err := s.loadRegistry(); err != nil {
+		return nil, fmt.Errorf("load issuance registry: %w", err)
+	}
+	return s, nil
 }
 
 func initRootCA(certPath, keyPath string) error {
@@ -204,38 +230,19 @@ func randomSerial() (*big.Int, error) {
 	return new(big.Int).SetBytes(b), nil
 }
 
-func normalizeServiceAndSPIFFE(raw string) (serviceName, spiffeURI string, err error) {
-	s := strings.TrimSpace(raw)
-	if s == "" {
-		return "", "", fmt.Errorf("service identity cannot be empty")
-	}
-	if strings.HasPrefix(s, spiffePrefix) {
-		serviceName = strings.TrimPrefix(s, spiffePrefix)
-		spiffeURI = s
-	} else if strings.HasPrefix(s, "spiffe://") {
-		idx := strings.LastIndex(s, "/")
-		if idx < 0 || idx == len(s)-1 {
-			return "", "", fmt.Errorf("invalid SPIFFE URI %q", s)
-		}
-		serviceName = s[idx+1:]
-		spiffeURI = s
-	} else {
-		serviceName = s
-		spiffeURI = spiffePrefix + s
-	}
+var servicePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$`)
 
-	if serviceName == "" || strings.ContainsAny(serviceName, " /\\..\t\n\r") {
-		return "", "", fmt.Errorf("invalid service name %q", serviceName)
+func normalizeServiceAndSPIFFE(raw string) (serviceName, spiffeURI string, err error) {
+	serviceName = strings.TrimPrefix(strings.TrimSpace(raw), spiffePrefix)
+	if !servicePattern.MatchString(serviceName) {
+		return "", "", errors.New("expected a local service name or a ZetaShield service URI")
 	}
-	if _, err := url.Parse(spiffeURI); err != nil {
-		return "", "", fmt.Errorf("invalid SPIFFE URI %q: %w", spiffeURI, err)
-	}
-	return serviceName, spiffeURI, nil
+	return serviceName, spiffePrefix + serviceName, nil
 }
 
 func checkAdminAuth(r *http.Request, adminToken string) bool {
 	if adminToken == "" {
-		return true
+		return false
 	}
 	token := r.Header.Get("X-ZetaShield-Admin-Token")
 	if token != "" && subtle.ConstantTimeCompare([]byte(token), []byte(adminToken)) == 1 {
@@ -261,19 +268,6 @@ func writeErr(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
-func enableCORS(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-ZetaShield-Admin-Token")
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
 // Handler returns the HTTP router for all /ca/v1/* endpoints.
 func (s *CAServer) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -282,7 +276,20 @@ func (s *CAServer) Handler() http.Handler {
 	mux.HandleFunc("/ca/v1/sign", s.handleSign)
 	mux.HandleFunc("/ca/v1/renew", s.handleRenew)
 	mux.HandleFunc("/ca/v1/issued", s.handleIssued)
-	return enableCORS(mux)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		r.Body = http.MaxBytesReader(w, r.Body, 128<<10)
+		mux.ServeHTTP(w, r)
+	})
+}
+
+// Caller must hold s.mu. Pending joins are intentionally invalidated by a restart.
+func (s *CAServer) expireTokens(now time.Time) {
+	for id, token := range s.tokens {
+		if !now.Before(token.ExpiresAt) {
+			delete(s.tokens, id)
+		}
+	}
 }
 
 func (s *CAServer) handleHealth(w http.ResponseWriter, r *http.Request) {
@@ -291,6 +298,7 @@ func (s *CAServer) handleHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
+	s.expireTokens(time.Now())
 	activeTokens := len(s.tokens)
 	issuedCount := len(s.issued)
 	s.mu.Unlock()
@@ -365,6 +373,7 @@ func (s *CAServer) handleMintToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.mu.Lock()
+	s.expireTokens(time.Now())
 	s.tokens[tokenStr] = tok
 	s.mu.Unlock()
 
@@ -421,7 +430,7 @@ func (s *CAServer) handleSign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	certPEM, rec, err := s.signSVID(csr, tok.ServiceName, tok.SpiffeURI, tok.ExtraDNS, tok.ExtraIPs, tok.TTLHours, "bootstrap")
+	certPEM, rec, err := s.signSVID(csr, tok.ServiceName, tok.SpiffeURI, tok.ExtraDNS, tok.ExtraIPs, tok.TTLHours, "")
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
@@ -447,6 +456,7 @@ func (s *CAServer) handleRenew(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		CurrentCertPEM string `json:"current_cert_pem"`
 		CSRPEM         string `json:"csr_pem"`
+		Proof          string `json:"proof_b64"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid JSON payload")
@@ -468,14 +478,14 @@ func (s *CAServer) handleRenew(w http.ResponseWriter, r *http.Request) {
 	verifyOpts := x509.VerifyOptions{
 		Roots:       s.caPool,
 		CurrentTime: time.Now().UTC(),
-		KeyUsages:   []x509.ExtKeyUsage{x509.ExtKeyUsageAny},
+		KeyUsages:   []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
 	}
 	if _, err := currentCert.Verify(verifyOpts); err != nil {
 		writeErr(w, http.StatusUnauthorized, fmt.Sprintf("certificate verification failed: %v", err))
 		return
 	}
 
-	if len(currentCert.URIs) == 0 || !strings.HasPrefix(currentCert.URIs[0].String(), "spiffe://") {
+	if currentCert.IsCA || len(currentCert.URIs) != 1 || !strings.HasPrefix(currentCert.URIs[0].String(), spiffePrefix) {
 		writeErr(w, http.StatusUnauthorized, "certificate lacks valid SPIFFE URI SAN")
 		return
 	}
@@ -483,6 +493,24 @@ func (s *CAServer) handleRenew(w http.ResponseWriter, r *http.Request) {
 	serviceName, _, err := normalizeServiceAndSPIFFE(attestedSPIFFE)
 	if err != nil {
 		writeErr(w, http.StatusUnauthorized, err.Error())
+		return
+	}
+
+	csr, err := parseAndVerifyCSR(req.CSRPEM)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	// The CSR proves possession of the new key only. Bind the request to the
+	// current certificate and verify it with the current public key as well.
+	msg := renewalMessage(currentCert, csr)
+	sig, err := base64.StdEncoding.DecodeString(req.Proof)
+	algorithm := x509.SHA256WithRSA
+	if currentCert.PublicKeyAlgorithm == x509.ECDSA {
+		algorithm = x509.ECDSAWithSHA256
+	}
+	if err != nil || currentCert.CheckSignature(algorithm, msg, sig) != nil {
+		writeErr(w, http.StatusUnauthorized, "current key proof required")
 		return
 	}
 
@@ -495,18 +523,16 @@ func (s *CAServer) handleRenew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	csr, err := parseAndVerifyCSR(req.CSRPEM)
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-
 	var extraIPs []string
 	for _, ip := range currentCert.IPAddresses {
 		extraIPs = append(extraIPs, ip.String())
 	}
 
-	certPEM, rec, err := s.signSVID(csr, serviceName, attestedSPIFFE, currentCert.DNSNames, extraIPs, s.cfg.DefaultTTLHours, "renewal")
+	certPEM, rec, err := s.signSVID(csr, serviceName, attestedSPIFFE, currentCert.DNSNames, extraIPs, s.cfg.DefaultTTLHours, fmt.Sprintf("%x", sha256.Sum256(msg)))
+	if errors.Is(err, errRepeatedRenewal) {
+		writeErr(w, http.StatusConflict, err.Error())
+		return
+	}
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
@@ -521,6 +547,12 @@ func (s *CAServer) handleRenew(w http.ResponseWriter, r *http.Request) {
 		"issued_at":  rec.IssuedAt,
 		"expires_at": rec.ExpiresAt,
 	})
+}
+
+func renewalMessage(cert *x509.Certificate, csr *x509.CertificateRequest) []byte {
+	certHash, csrHash := sha256.Sum256(cert.Raw), sha256.Sum256(csr.Raw)
+	msg := append([]byte("zetashield-renew-v1\n"), certHash[:]...)
+	return append(msg, csrHash[:]...)
 }
 
 func (s *CAServer) handleIssued(w http.ResponseWriter, r *http.Request) {
@@ -555,11 +587,16 @@ func (s *CAServer) handleIssued(w http.ResponseWriter, r *http.Request) {
 
 func (s *CAServer) isIdentityRevoked(spiffeID, shortName string) (bool, int, error) {
 	if strings.TrimSpace(s.cfg.GatewayControlURL) == "" {
-		return false, http.StatusOK, nil
+		return false, http.StatusServiceUnavailable, errors.New("gateway revocation check not configured")
 	}
 
-	statusURL := strings.TrimRight(s.cfg.GatewayControlURL, "/") + "/api/v1/status"
-	resp, err := s.httpClient.Get(statusURL)
+	statusURL := strings.TrimRight(s.cfg.GatewayControlURL, "/") + "/api/v1/revocations"
+	req, err := http.NewRequest(http.MethodGet, statusURL, nil)
+	if err != nil {
+		return false, http.StatusServiceUnavailable, errors.New("invalid revocation endpoint")
+	}
+	req.Header.Set("X-ZetaShield-Admin-Token", s.cfg.AdminToken)
+	resp, err := s.httpClient.Do(req)
 	if err != nil {
 		return false, http.StatusServiceUnavailable, fmt.Errorf("gateway revocation check unavailable: %w", err)
 	}
@@ -574,6 +611,9 @@ func (s *CAServer) isIdentityRevoked(spiffeID, shortName string) (bool, int, err
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&statusPayload); err != nil {
 		return false, http.StatusServiceUnavailable, fmt.Errorf("invalid gateway status JSON: %w", err)
+	}
+	if statusPayload.RevokedIdentities == nil {
+		return false, http.StatusServiceUnavailable, errors.New("missing revocation list")
 	}
 
 	for _, r := range statusPayload.RevokedIdentities {
@@ -607,7 +647,7 @@ func (s *CAServer) signSVID(
 	extraDNS []string,
 	extraIPs []string,
 	ttlHours int,
-	issueType string,
+	renewalID string,
 ) ([]byte, IssuedRecord, error) {
 	spiffeURL, err := url.Parse(attestedSPIFFE)
 	if err != nil {
@@ -627,8 +667,14 @@ func (s *CAServer) signSVID(
 	}
 
 	now := time.Now().UTC()
+	if now.Before(s.caCert.NotBefore) || !now.Before(s.caCert.NotAfter) {
+		return nil, IssuedRecord{}, errors.New("CA certificate outside validity window")
+	}
 	notBefore := now.Add(-1 * time.Minute)
 	notAfter := now.Add(time.Duration(ttlHours) * time.Hour)
+	if notAfter.After(s.caCert.NotAfter) {
+		notAfter = s.caCert.NotAfter
+	}
 
 	// Strict Anti-Spoofing: All Subject/SAN fields come exclusively from server-attested
 	// token/certificate metadata; any spoofed SAN/Subject inside csr is completely ignored.
@@ -653,6 +699,10 @@ func (s *CAServer) signSVID(
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: derBytes})
 	serialHex := fmt.Sprintf("%x", serialNum)
 
+	issueType := "bootstrap"
+	if renewalID != "" {
+		issueType = "renewal"
+	}
 	rec := IssuedRecord{
 		Serial:        serialHex,
 		SpiffeID:      attestedSPIFFE,
@@ -661,11 +711,12 @@ func (s *CAServer) signSVID(
 		ExpiresAt:     notAfter.Format(time.RFC3339),
 		ExpiresAtTime: notAfter,
 		Type:          issueType,
+		RenewalID:     renewalID,
 	}
 
-	s.mu.Lock()
-	s.issued = append(s.issued, rec)
-	s.mu.Unlock()
+	if err := s.recordIssued(rec); err != nil {
+		return nil, IssuedRecord{}, err
+	}
 
 	return certPEM, rec, nil
 }

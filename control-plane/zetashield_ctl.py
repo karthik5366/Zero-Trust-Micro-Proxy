@@ -7,8 +7,10 @@ Zero external dependencies (Python standard library only)."""
 
 import json
 import os
+from pathlib import Path
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 if sys.platform == "win32":
@@ -18,22 +20,49 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-CONTROL_URL = os.environ.get("ZS_CONTROL_URL", "http://127.0.0.1:8444")
-CA_URL = os.environ.get("ZS_CA_URL", "http://127.0.0.1:8445")
-ADMIN_TOKEN = os.environ.get("ZS_ADMIN_TOKEN", "zetashield-admin-secret-2026")
+
+def local_settings():
+    # Read only the settings required for a local CLI session. Never execute .env.
+    config = Path(__file__).resolve().parents[1] / ".env"
+    if not config.is_file():
+        return {}
+    settings = {}
+    for line in config.read_text(encoding="utf-8-sig").splitlines():
+        key, _, value = line.partition("=")
+        if key.strip() in {"ZS_ADMIN_TOKEN", "ZS_ADMIN_PORT", "ZS_CA_PORT"}:
+            settings[key.strip()] = value.strip().strip("'\"")
+    return settings
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+LOCAL = local_settings()
+CONTROL_URL = os.environ.get("ZS_CONTROL_URL", "http://127.0.0.1:" + LOCAL.get("ZS_ADMIN_PORT", "8444"))
+CA_URL = os.environ.get("ZS_CA_URL", "http://127.0.0.1:" + LOCAL.get("ZS_CA_PORT", "8445"))
 
 
 def _req(path, method="GET", data=None, base_url=None):
     target_base = (base_url or CONTROL_URL).rstrip("/")
     url = f"{target_base}{path}"
-    headers = {
-        "Content-Type": "application/json",
-        "X-ZetaShield-Admin-Token": ADMIN_TOKEN,
-    }
+    parts = urllib.parse.urlsplit(target_base)
+    local = parts.hostname in ("127.0.0.1", "::1", "localhost")
+    if not local and parts.scheme != "https":
+        sys.exit("Use a loopback SSH tunnel or a trusted HTTPS endpoint.")
+    token = os.environ.get("ZS_ADMIN_TOKEN")
+    if not token and local and target_base in ("http://127.0.0.1:" + LOCAL.get("ZS_ADMIN_PORT", "8444"),
+                                               "http://127.0.0.1:" + LOCAL.get("ZS_CA_PORT", "8445")):
+        token = LOCAL.get("ZS_ADMIN_TOKEN")
+    headers = {"Content-Type": "application/json"}
+    if token and (method != "GET" or path == "/ca/v1/issued"):
+        headers["X-ZetaShield-Admin-Token"] = token
     body = json.dumps(data).encode() if data else None
     req = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=5) as resp:
+        client = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        with client.open(req, timeout=10) as resp:
             return json.loads(resp.read().decode())
     except urllib.error.HTTPError as e:
         print(f"[ERROR] HTTP {e.code}: {e.read().decode()}")
@@ -51,15 +80,15 @@ def cmd_status():
     mode = data.get("mode", "enforce").upper()
 
     print("╔════════════════════════════════════════════════════════════════╗")
-    print(f"║  ZetaShield {data.get('version', 'V2.3')} Control Plane — Cluster Status          ║")
+    print(f"║  ZetaShield {data.get('version', 'V2.4')} Control Plane — Cluster Status          ║")
     print("╠════════════════════════════════════════════════════════════════╣")
     print(f"║  Active Mode : {mode:<47}║")
     print(f"║  Uptime      : {data.get('uptime_sec', 0):<5} seconds{' ' * 40}║")
-    
+
     intact = ledger.get("intact", False)
-    badge = "✅ CRYPTOGRAPHICALLY INTACT" if intact else "❌ TAMPER DETECTED"
+    badge = "HEALTHY AT LAST CHECK" if intact else "CHECK AUDIT HEALTH"
     print(f"║  Audit Ledger: {badge:<47}║")
-    print(f"║  Blocks Count: {ledger.get('verified_records', 0):<47}║")
+    print(f"║  Last verified count: {ledger.get('verified_records', 0):<40}║")
     latest_hash = ledger.get("latest_hash", "0000...")
     print(f"║  Latest Hash : {latest_hash[:45]}... ║")
     print("╠════════════════════════════════════════════════════════════════╣")
@@ -86,7 +115,7 @@ def cmd_status():
 def cmd_revoke(identity):
     data = _req("/api/v1/revoke", method="POST", data={"identity": identity, "action": "revoke"})
     print(f"🚨 [KILL-SWITCH ACTIVE] Identity revoked immediately: {data.get('identity')}")
-    print("All requests presenting this SPIFFE certificate will be dropped with 403 Forbidden.")
+    print("This emergency revocation persists across restarts.")
 
 
 def cmd_unrevoke(identity):
@@ -119,49 +148,15 @@ def cmd_discover():
 
 
 def cmd_verify():
-    data = _req("/api/v1/status")
-    ledger = data.get("ledger", {})
+    ledger = _req("/api/v1/audit/verify", method="POST")
     intact = ledger.get("intact", False)
     if intact:
         print(f"✅ [OK] Verified {ledger.get('verified_records', 0)} tamper-evident audit records.")
-        print(f"   Latest block hash: {ledger.get('latest_hash')}")
-        print("   Cryptographic SHA-256 chain is 100% intact.")
+        print(f"   Verified block hash: {ledger.get('verified_hash')}")
+        print("   Verification covers records present in the file.")
     else:
-        print(f"❌ [TAMPER DETECTED] Ledger verification failed: {ledger.get('error_msg')}")
+        print(f"❌ [AUDIT] Ledger check failed: {ledger.get('error_msg')}")
         sys.exit(1)
-
-
-def cmd_rotate_cert(service, days=30):
-    print(f"🔄 [CERT ROTATION] Initiating zero-downtime rotation for service: '{service}' (validity: {days} days)...")
-    
-    candidates = [
-        os.path.join(os.getcwd(), "certs"),
-        os.path.join(os.getcwd(), "../certs"),
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "../certs"),
-    ]
-    certs_dir = None
-    for c in candidates:
-        if os.path.isfile(os.path.join(c, "issue_cert.sh")):
-            certs_dir = os.path.abspath(c)
-            break
-
-    if not certs_dir:
-        print("[ERROR] Could not find certs/ directory containing issue_cert.sh")
-        sys.exit(1)
-
-    import subprocess
-    cmd = ["bash", "./issue_cert.sh", service, str(days)]
-    
-    res = subprocess.run(cmd, cwd=certs_dir, capture_output=True, text=True)
-    if res.returncode != 0:
-        print(f"[ERROR] Certificate rotation failed:\n{res.stderr}")
-        sys.exit(1)
-
-    for line in res.stdout.strip().splitlines():
-        print(f"  {line}")
-
-    print(f"✅ [SUCCESS] New X.509 certificate and private key written to disk for '{service}'.")
-    print("   The ZetaShield Gateway cert-watcher detects modified timestamps and hot-swaps atomically.")
 
 
 def cmd_policy_get():
@@ -211,7 +206,7 @@ def cmd_mint_token(service, ttl_hours=24):
     print(f"  Token Exp : {data.get('expires_at')}")
     print(f"  Join Token: {tok}")
     print("\nRun on the target workload host:")
-    print(f"  python control-plane/enroll.py --token {tok} --ca-url {CA_URL} --out ./certs --name {svc}")
+    print(f"  python control-plane/enroll.py --token - --ca-url {CA_URL} --out ./workloads/{svc} --name {svc}")
 
 
 def cmd_issued_certs():
@@ -248,7 +243,7 @@ def main():
         print("  mint-token <service> [--ttl-hours]  Mint a single-use bootstrap Join Token for zeta-ca")
         print("  issued-certs                        List short-lived SVIDs issued by the Micro-CA Server")
         print("  verify                              Cryptographically verify SHA-256 ledger integrity")
-        print("  rotate-cert <service>               Rotate X.509 certificate on disk for zero-downtime reload")
+        print("  For authenticated rotation, use enroll.py --renew --help")
         sys.exit(0)
 
     cmd = sys.argv[1].lower()
@@ -299,12 +294,8 @@ def main():
     elif cmd == "verify":
         cmd_verify()
     elif cmd in ("rotate-cert", "rotate_cert"):
-        if len(sys.argv) < 3:
-            print("Usage: python zetashield_ctl.py rotate-cert <service-name> [validity-days]")
-            sys.exit(1)
-        service = sys.argv[2]
-        days = int(sys.argv[3]) if len(sys.argv) > 3 else 30
-        cmd_rotate_cert(service, days)
+        sys.exit("In-place key replacement retired. Use enroll.py --renew --name SERVICE "
+                 "--out CURRENT --destination NEW_DIRECTORY and switch after validation.")
     else:
         print(f"Unknown command: {cmd}")
         sys.exit(1)
