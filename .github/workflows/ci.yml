@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'review-3/**']
   pull_request:
     branches: [main]
 
@@ -15,7 +15,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.21'
+          go-version: '1.26.x'
 
       - name: Vet Data Plane
         working-directory: data-plane-proxy
@@ -40,3 +40,10 @@ jobs:
       - name: Test Micro-CA Server (Race Detector)
         working-directory: control-plane/ca-server
         run: go test -v -race -count=1 ./...
+
+      - name: Check fresh setup and gateway address changes
+        run: python3 -m unittest discover -s scripts -v
+
+      - name: Test console logic
+        if: hashFiles('telemetry-dashboard/model.test.cjs') != ''
+        run: node --test telemetry-dashboard/model.test.cjs

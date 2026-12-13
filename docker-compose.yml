@@ -3,19 +3,21 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.gateway
-    container_name: zeta-gateway
+    container_name: ${ZS_PREFIX:-zeta}-gateway
     restart: unless-stopped
     security_opt:
       - "no-new-privileges:true"
     ports:
-      - "8443:8443"  # mTLS Zero-Trust Ingress (Public Entrypoint)
-      - "127.0.0.1:8444:8444"  # Control Plane & SOC Dashboard (Loopback Only)
+      - "${ZS_BIND:-127.0.0.1}:${ZS_PORT:-8443}:8443"  # mTLS Zero-Trust Ingress (Public Entrypoint)
+      - "127.0.0.1:${ZS_ADMIN_PORT:-8444}:8444"  # Control Plane & SOC Dashboard (Loopback Only)
     volumes:
-      - ./certs:/etc/zetashield/certs:ro
-      - ./deploy/policy.docker.yaml:/etc/zetashield/policy.yaml:rw
-      - ./deploy/logs:/app/logs
+      - ${ZS_PKI:-./certs}/gateway:/etc/zetashield/certs:ro
+      - gateway-state:/app/state
+      - ./deploy/policy.docker.yaml:/etc/zetashield/policy.yaml:ro
+      - ${ZS_LOG_DIR:-./deploy/logs}:/app/logs
       - ./telemetry-dashboard:/app/dashboard:ro
     environment:
+      - ZS_STATE_DIR=/app/state
       - ZS_POLICY_PATH=/etc/zetashield/policy.yaml
       - ZS_CA_PATH=/etc/zetashield/certs/ca.pem
       - ZS_CERT_PATH=/etc/zetashield/certs/proxy.pem
@@ -24,8 +26,8 @@ services:
       - ZS_LISTEN_ADDR=:8443
       - ZS_CONTROL_ADDR=:8444
       - ZS_DASHBOARD_DIR=/app/dashboard
-      - ZS_HMAC_SECRET=${ZS_HMAC_SECRET:-zetashield-hop2-cluster-secret-2026}
-      - ZS_ADMIN_TOKEN=${ZS_ADMIN_TOKEN:-zetashield-admin-secret-2026}
+      - ZS_HMAC_SECRET=${ZS_HMAC_SECRET:?Run python scripts/setup.py first}
+      - ZS_ADMIN_TOKEN=${ZS_ADMIN_TOKEN:?Run python scripts/setup.py first}
       - ZS_DEFAULT_RATE_LIMIT=${ZS_DEFAULT_RATE_LIMIT:-5000}
       - ZS_DEFAULT_BURST=${ZS_DEFAULT_BURST:-1000}
       - ZS_CA_SERVER_URL=http://ca-server:8445
@@ -42,19 +44,22 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.ca
-    container_name: zeta-ca
+    container_name: ${ZS_PREFIX:-zeta}-ca
     restart: unless-stopped
     security_opt:
       - "no-new-privileges:true"
     ports:
-      - "127.0.0.1:8445:8445"  # Micro-CA & Workload Attestation API (Loopback Only)
+      - "127.0.0.1:${ZS_CA_PORT:-8445}:8445"  # Micro-CA & Workload Attestation API (Loopback Only)
     volumes:
-      - ./certs:/etc/zetashield/certs:ro
+      - ${ZS_PKI:-./certs}/ca.pem:/etc/zetashield/certs/ca.pem:ro
+      - ${ZS_PKI:-./certs}/ca-key.pem:/etc/zetashield/certs/ca-key.pem:ro
+      - ca-state:/app/ca-state
     environment:
+      - ZS_CA_STATE_DIR=/app/ca-state
       - ZS_CA_LISTEN_ADDR=:8445
       - ZS_CA_CERT_PATH=/etc/zetashield/certs/ca.pem
       - ZS_CA_KEY_PATH=/etc/zetashield/certs/ca-key.pem
-      - ZS_ADMIN_TOKEN=${ZS_ADMIN_TOKEN:-zetashield-admin-secret-2026}
+      - ZS_ADMIN_TOKEN=${ZS_ADMIN_TOKEN:?Run python scripts/setup.py first}
       - ZS_GATEWAY_CONTROL_URL=http://gateway:8444
     networks:
       - zeta-ca-net
@@ -63,7 +68,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.backend
-    container_name: zeta-orders
+    container_name: ${ZS_PREFIX:-zeta}-orders
     restart: unless-stopped
     security_opt:
       - "no-new-privileges:true"
@@ -71,7 +76,7 @@ services:
       - APP_FILE=orders_api.py
       - BIND_HOST=0.0.0.0
       - PORT=9091
-      - ZS_HMAC_SECRET=${ZS_HMAC_SECRET:-zetashield-hop2-cluster-secret-2026}
+      - ZS_HMAC_SECRET=${ZS_HMAC_SECRET:?Run python scripts/setup.py first}
     networks:
       - zeta-orders-net
 
@@ -79,7 +84,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.backend
-    container_name: zeta-payments
+    container_name: ${ZS_PREFIX:-zeta}-payments
     restart: unless-stopped
     security_opt:
       - "no-new-privileges:true"
@@ -87,7 +92,7 @@ services:
       - APP_FILE=payments_api.py
       - BIND_HOST=0.0.0.0
       - PORT=9092
-      - ZS_HMAC_SECRET=${ZS_HMAC_SECRET:-zetashield-hop2-cluster-secret-2026}
+      - ZS_HMAC_SECRET=${ZS_HMAC_SECRET:?Run python scripts/setup.py first}
     networks:
       - zeta-payments-net
 
@@ -102,3 +107,7 @@ networks:
     internal: true
   zeta-ca-net:
     driver: bridge
+
+volumes:
+  gateway-state:
+  ca-state:

@@ -65,3 +65,5 @@ deploy/state/
 deploy/ca-state/
 certs/gateway/
 *.tmp
+
+**/.ca-state/

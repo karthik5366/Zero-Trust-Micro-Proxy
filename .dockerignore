@@ -21,3 +21,5 @@
 **/issued.json
 data-plane-proxy/data-plane-proxy
 control-plane/ca-server/ca-server
+
+**/.ca-state/

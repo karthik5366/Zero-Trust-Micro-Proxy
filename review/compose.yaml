@@ -1,0 +1,22 @@
+services:
+  gateway:
+    networks: [documentation, monitoring, catalog]
+  docs:
+    image: nginx:alpine
+    networks: [documentation]
+    volumes:
+      - ./review/site:/usr/share/nginx/html:ro
+  metrics:
+    image: prom/prometheus:v3.5.0
+    networks: [monitoring]
+  registry:
+    image: registry:2
+    networks: [catalog]
+    tmpfs: [/var/lib/registry]
+networks:
+  documentation:
+    internal: true
+  monitoring:
+    internal: true
+  catalog:
+    internal: true

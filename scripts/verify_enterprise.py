@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/verify_enterprise.py — ZetaShield V2.3 1-Command Master Enterprise Verifier
+"""scripts/verify_enterprise.py — ZetaShield V2.4 1-Command Master Enterprise Verifier
 
 Proves all 6 Enterprise Security Pillars in a single automated run:
   1. 7-Test mTLS & PBAC Adversarial Matrix (200, TLS_REJECT, 403, 403, 200, TLS_REJECT, 503)
@@ -134,16 +134,22 @@ def verify_pillar_2_isolation(skip_docker):
 
     # 2b. East-West Bridge Isolation (zeta-orders MUST NOT resolve or reach payments:9092)
     ew_cmd = [
-        "docker", "exec", "zeta-orders", "python", "-c",
-        "import urllib.request; urllib.request.urlopen('http://payments:9092/payments/balance', timeout=2)"
+        "docker", "exec", os.getenv("ZS_PREFIX", "zeta")+"-orders", "python", "-c",
+        """import socket
+with socket.create_connection(('127.0.0.1',9091),timeout=2): pass
+try:
+    with socket.create_connection(('payments',9092),timeout=2): pass
+except (socket.gaierror, TimeoutError):
+    print('ISOLATED')
+"""
     ]
     ew_res = run_cmd(ew_cmd)
-    if ew_res.returncode == 0:
-        return False, "East-West breach: zeta-orders reached payments:9092 directly!"
+    if ew_res.returncode != 0 or ew_res.stdout.strip() != "ISOLATED":
+        return False, "East-West isolation not established. Check networks and the positive control."
 
     # 2c. Hop-2 Cryptographic HMAC Guard (unsigned direct loopback call inside zeta-orders -> 401)
     hmac_cmd = [
-        "docker", "exec", "zeta-orders", "python", "-c",
+        "docker", "exec", os.getenv("ZS_PREFIX", "zeta")+"-orders", "python", "-c",
         (
             "import urllib.request, urllib.error, sys\n"
             "try:\n"
@@ -295,7 +301,10 @@ def verify_pillar_5_learning_mode(gw, ctrl_url, certs_dir, admin_token):
     return True, "Learning SHADOW_DENY -> 200 + Discovered Rule captured -> Enforce Rollback -> 403"
 
 
-def verify_pillar_6_ledger(ctrl_url, skip_docker):
+def verify_pillar_6_ledger(ctrl_url, skip_docker, token):
+    st, _ = http_json(f"{ctrl_url.rstrip('/')}/api/v1/audit/verify", method="POST", body={}, admin_token=token)
+    if st != 200:
+        return False, "Explicit ledger verification failed"
     st, data = http_json(f"{ctrl_url.rstrip('/')}/api/v1/status")
     if st != 200:
         return False, f"Status API unavailable: HTTP {st}"
@@ -307,7 +316,7 @@ def verify_pillar_6_ledger(ctrl_url, skip_docker):
     latest_hash = (ledger.get("latest_hash") or "")[:12]
 
     if not skip_docker:
-        ver_res = run_cmd(["docker", "exec", "zeta-gateway", "/app/verifyaudit", "-file", "/app/logs/audit.log.jsonl"])
+        ver_res = run_cmd(["docker", "exec", os.getenv("ZS_PREFIX", "zeta")+"-gateway", "/app/verifyaudit", "-file", "/app/logs/audit.log.jsonl"])
         if ver_res.returncode != 0:
             return False, f"/app/verifyaudit inside container failed: {ver_res.stdout} {ver_res.stderr}"
 
@@ -315,7 +324,7 @@ def verify_pillar_6_ledger(ctrl_url, skip_docker):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="ZetaShield V2.3 1-Command Master Enterprise Verifier")
+    parser = argparse.ArgumentParser(description="ZetaShield V2.4 1-Command Master Enterprise Verifier")
     parser.add_argument("--skip-docker", action="store_true", help="Skip local docker exec isolation checks (for Cloud VPS runs)")
     args = parser.parse_args()
 
@@ -324,24 +333,30 @@ def main():
     gw_url = os.environ.get("ZS_GATEWAY_URL", "https://127.0.0.1:8443")
     ctrl_url = os.environ.get("ZS_CONTROL_URL", "http://127.0.0.1:8444")
     ca_url = os.environ.get("ZS_CA_URL", "http://127.0.0.1:8445")
-    admin_token = os.environ.get("ZS_ADMIN_TOKEN", "zetashield-admin-secret-2026")
+    from setup import settings, ROOT
+    admin_token = os.environ.get("ZS_ADMIN_TOKEN") or settings(ROOT / ".env").get("ZS_ADMIN_TOKEN")
+    if not admin_token:
+        raise SystemExit("Missing admin token. Use a disposable test deployment.")
+    _, initial = http_json(f"{ctrl_url.rstrip('/')}/api/v1/status")
+    if initial.get("mode") != "enforce" or initial.get("revoked_identities"):
+        raise SystemExit("Use a fresh disposable test deployment in Enforce without existing revocations.")
 
     print(f"\n{BOLD}{CYAN}╔══════════════════════════════════════════════════════════════════════════════╗{RESET}")
-    print(f"{BOLD}{CYAN}║       ZetaShield V2.3 Enterprise — 6-Pillar Master Security Verifier         ║{RESET}")
+    print(f"{BOLD}{CYAN}║       ZetaShield V2.4 Enterprise — 6-Pillar Master Security Verifier         ║{RESET}")
     print(f"{BOLD}{CYAN}╚══════════════════════════════════════════════════════════════════════════════╝{RESET}")
     print(f"  Gateway URL : {gw_url}")
     print(f"  Control URL : {ctrl_url}")
     print(f"  Micro-CA URL: {ca_url}")
     print(f"  Certs Dir   : {certs_dir}")
-    print(f"  Docker Mode : {'REMOTE (--skip-docker)' if args.skip_docker else 'LOCAL 4-CONTAINER MESH'}\n")
+    print(f"  Docker Mode : {'REMOTE (--skip-docker)' if args.skip_docker else 'LOCAL COMPOSE'}\n")
 
     pillars = [
         ("Pillar 1: 7-Test mTLS & PBAC Matrix", lambda: verify_pillar_1(gw_url, certs_dir)),
         ("Pillar 2: 3-Layer Isolation & Hop-2 HMAC", lambda: verify_pillar_2_isolation(args.skip_docker)),
-        ("Pillar 3: Micro-CA Attestation & Anti-Replay", lambda: verify_pillar_3_micro_ca(repo_root, gw_url, ca_url, admin_token)),
+        ("Pillar 3: Micro-CA Enrollment & Anti-Replay", lambda: verify_pillar_3_micro_ca(repo_root, gw_url, ca_url, admin_token)),
         ("Pillar 4: Control Plane Auth & 1-Click Kill-Switch", lambda: verify_pillar_4_control_and_killswitch(gw_url, ctrl_url, certs_dir, admin_token)),
         ("Pillar 5: Learning Mode Discovery & Enforce Reset", lambda: verify_pillar_5_learning_mode(gw_url, ctrl_url, certs_dir, admin_token)),
-        ("Pillar 6: Cryptographic SHA-256 Ledger Integrity", lambda: verify_pillar_6_ledger(ctrl_url, args.skip_docker)),
+        ("Pillar 6: Cryptographic SHA-256 Ledger Integrity", lambda: verify_pillar_6_ledger(ctrl_url, args.skip_docker, admin_token)),
     ]
 
     results = []
@@ -375,7 +390,7 @@ def main():
     print("=" * 80)
 
     if all_ok:
-        print(f"{GREEN}{BOLD}✅ ALL ENTERPRISE SECURITY PILLARS VERIFIED (ZetaShield V2.3 Ready).{RESET}\n")
+        print(f"{GREEN}{BOLD}✅ Requested checks complete. Review individual results and skips above.{RESET}\n")
         sys.exit(0)
     else:
         print(f"{RED}{BOLD}❌ ENTERPRISE VERIFICATION FAILED — Inspect failed pillar(s) above.{RESET}\n")

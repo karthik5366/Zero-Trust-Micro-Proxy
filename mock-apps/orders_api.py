@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""orders-api — protected backend service (V2.3 Hardened & Multi-Threaded)
+"""orders-api — protected backend service (V2.4 Hardened & Multi-Threaded)
 Binds to 127.0.0.1:9091 by default, or configurable via BIND_HOST and PORT.
 Uses ThreadingHTTPServer with request_queue_size=128 for high-concurrency tests.
 Enforces Hop-2 HMAC signature verification when ZS_HMAC_SECRET is set."""
@@ -26,6 +26,8 @@ class ThreadedHTTPServer(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
+    # Send small status headers and JSON responses promptly on persistent connections.
+    disable_nagle_algorithm = True
     protocol_version = "HTTP/1.1"
 
     def _verify_hmac(self):

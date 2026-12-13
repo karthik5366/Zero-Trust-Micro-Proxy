@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Access lab · ZetaShield</title>
+<style>
+:root{color-scheme:light;--bg:#f5f7fb;--card:#fff;--fg:#182038;--mut:#586784;--line:#dce2ef;--p:#5042cf;--pale:#efedff;--ok:#08664c;--bad:#b92e48;--okbg:#e3f7ef;--badbg:#ffecf0}
+:root.dark{color-scheme:dark;--bg:#0d1221;--card:#161e33;--fg:#f5f7ff;--mut:#afbcd7;--line:#323e5b;--p:#b3abff;--pale:#302a5b;--ok:#87eac1;--bad:#ff9eac;--okbg:#163b36;--badbg:#452436}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 "Segoe UI",sans-serif}header,article{background:var(--card);border:1px solid var(--line)}header{border-width:0 0 1px}nav,main{max-width:1140px;margin:auto;padding:0 28px}nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}nav{min-height:68px}nav strong{font-size:19px;letter-spacing:-.6px}nav a{margin-left:auto;color:var(--p);font-weight:600;text-decoration:none}svg{width:29px;color:var(--p)}main{padding-top:28px;padding-bottom:30px}.top{justify-content:space-between}h1,h2,p{margin:0}h1{font-size:30px;letter-spacing:-1px}h2{font-size:17px;letter-spacing:-.3px}p,small,label{color:var(--mut)}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:22px 0 18px}article{padding:21px 24px;border-radius:14px;min-width:0}.label,label{display:block;font-size:13px;font-weight:600;margin:13px 0 5px}button,select{border:1px solid var(--line);background:var(--card);color:var(--fg);font:600 14px "Segoe UI",sans-serif;padding:10px 13px;border-radius:8px;cursor:pointer;max-width:100%}select{width:100%;font-weight:500;padding:9px}.primary{background:#5144ce;border-color:#5144ce;color:white}.full{width:100%;margin-top:16px}button:hover{border-color:var(--p)}button:disabled{opacity:.5;cursor:wait}.tag{color:var(--p);background:var(--pale);padding:5px 11px;font-weight:600;font-size:13px;border-radius:7px}.ok{color:var(--ok);background:var(--okbg)}.bad{color:var(--bad);background:var(--badbg)}#result{margin:15px 0 0;padding:14px;border-radius:9px;border:1px solid var(--line);overflow-wrap:anywhere}#result b{font-size:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0;font:13px/1.55 Consolas,monospace}#actions{margin:15px 0 12px;gap:8px}#actions button{flex:auto}#notice{font-size:14px;margin-top:10px}#events{margin-top:10px;max-height:260px;overflow:auto}.event{display:grid;grid-template-columns:78px 68px 1fr 2fr 88px;gap:12px;align-items:center;padding:10px 2px;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}.event code{font-size:13px}#verify{margin-left:auto}.stat{margin-top:12px;font-size:13px}.hint{font-size:13px;margin-top:15px}#revision{font-family:Consolas,monospace}
+@media(max-width:800px){.grid{grid-template-columns:1fr}nav,main{padding-left:14px;padding-right:14px}nav{padding-block:10px}article{padding:16px}.event{grid-template-columns:60px 1fr 1fr}.event code{grid-column:1/3}.top{gap:8px}h1{font-size:26px}#verify{margin:0}}
+</style></head><body>
+<header><nav><svg viewBox="0 0 32 34" fill="none" aria-hidden="true"><path d="M16 2 29 7v9c0 7-6 12-13 16C9 28 3 23 3 16V7z" fill="currentColor"/><path d="M10 11h12L10 22h12" stroke="white" stroke-width="2.5"/></svg><strong>ZetaShield</strong><span class="tag">Access lab</span><a href="http://127.0.0.1:28444/?lab=1&amp;caPort=28445" target="_blank" rel="noopener">Open console ↗</a><button id="theme">Dark mode</button></nav></header>
+<main><div class="row top"><div><h1>Who can read this service?</h1><p>Send a real request through the local gateway and inspect the decision.</p></div><span class="tag" id="mode">Connecting…</span></div>
+<div class="grid"><article><h2>Send a request</h2><label for="who">Workload certificate</label><select id="who"><option>summary-reader</option><option>orders-service</option><option>payments-service</option><option>frontend-service</option></select>
+<label for="target">Operation</label><select id="target"><option>NGINX · Read reporting guide</option><option>Prometheus · Read build information</option><option>Registry · List repositories</option><option>Prometheus · Read runtime information</option><option>Orders · List orders</option><option>Payments · Read balance</option></select>
+<pre id="endpoint"></pre><button class="primary full" data-op="request">Send verified GET →</button>
+<div id="result" aria-live="polite">Select a workload and send its first request.</div></article>
+<article><div class="row top"><h2>Reporting worker</h2><span id="grant" class="tag">Loading</span></div><p class="hint">Grant summary-reader three GET prefixes for the guide, build information and catalog. Runtime information stays outside the grant.</p>
+<div id="actions" class="row"><button data-op="grant" class="primary">Grant reads</button><button data-op="remove">Withdraw</button><button data-op="revoke">Revoke identity</button><button data-op="restore">Restore identity</button><button data-op="enroll">Re-enroll</button><button data-op="reset">Reset lab policy</button></div>
+<p class="stat">Policy <span id="revision">—</span> · <span id="rules"></span></p>
+<p id="notice" role="status">This lab has its own CA and local policy.</p>
+<p class="hint">Policy controls replace the disposable lab policy. Re-enrollment changes the key and certificate. It does not remove an identity revocation.</p></article></div>
+<article><div class="row"><h2>Requests in this session</h2><span id="audit" class="tag">Ledger</span><button id="verify" data-op="verify">Verify ledger</button></div>
+<div id="events"><p>No requests yet.</p></div></article><p class="hint">Local time · Duration includes the TLS handshake. HTTP responses come from the gateway or the selected service.</p></main>
+<script nonce="__NONCE__">
+const el=id=>document.getElementById(id);
+let state, busy=false, count=0;
+function theme(dark){document.documentElement.classList.toggle('dark',dark);el('theme').textContent=dark?'Light mode':'Dark mode';localStorage.setItem('labDark',dark?'1':'0')}
+theme(localStorage.getItem('labDark')==='1');el('theme').onclick=()=>theme(!document.documentElement.classList.contains('dark'));
+function path(){el('endpoint').textContent=state?'GET '+state.paths[el('target').selectedIndex]:''}
+el('target').onchange=path;
+function add(parent,tag,txt,cls=''){const a=document.createElement(tag);a.textContent=txt;a.className=cls;parent.append(a);return a}
+function eventView(e){
+ const ok=e.status===200,cls=ok?'ok':'bad', msg=ok?'Allowed':e.status===403?'Denied':'Upstream response';
+ let res=el('result');res.className=cls;res.replaceChildren();add(res,'b',e.status+' · '+msg);add(res,'pre',e.workload+' → '+e.path);add(res,'pre',e.body);
+ let events=el('events');if(!count++)events.replaceChildren();let row=document.createElement('div');row.className='event';add(row,'small',new Date().toLocaleTimeString('en-GB'));add(row,'span',e.status,'tag '+cls);add(row,'span',e.workload);add(row,'code','GET '+e.path);add(row,'small',e.ms+' ms');events.prepend(row);if(events.children.length>50)events.lastChild.remove()
+}
+async function run(action){
+ if(busy)return;busy=true;document.querySelectorAll('[data-op]').forEach(b=>b.disabled=true);
+ try{
+ const r=await fetch('/run',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':'__NONCE__'},body:JSON.stringify({action,who:el('who').value,target:el('target').selectedIndex})});
+ const d=await r.json();if(!r.ok)throw Error(d.error||'Reload the lab to refresh this session.');state=d.state;path();
+ el('mode').textContent=state.mode==='enforce'?'Enforcing policy':'Learning · access may pass';el('mode').className='tag '+(state.mode==='enforce'?'ok':'bad');
+ el('rules').textContent=state.rules+' rules';el('revision').textContent=state.revision.slice(0,12);
+ el('grant').textContent=state.revoked?'Revoked':state.access;el('grant').className='tag '+(state.revoked?'bad':'');
+ const l=state.ledger;el('audit').textContent=l.intact?l.verified_records+' records last verified':'Verification failed';el('audit').className='tag '+(l.intact?'ok':'bad');
+ if(d.event)eventView(d.event);
+ if(action!=='status')el('notice').textContent=({grant:'GET permissions applied. Send the same request again.',remove:'Permissions withdrawn. Repeat the request.',reset:'Default lab restored. The ledger is retained.',revoke:'Identity revoked. Its permissions stay configured.',restore:'Identity restored. Existing policy applies.',verify:'Ledger verification finished.',enroll:'Issued a fresh certificate for summary-reader.',request:'Request completed. Inspect the result and session history.'})[action]
+ }catch(e){el('notice').textContent=e.message;el('mode').textContent='Check connection or action';el('mode').className='tag bad'}
+ finally{busy=false;document.querySelectorAll('[data-op]').forEach(b=>b.disabled=false)}
+}
+document.querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>run(b.dataset.op));run('status');setInterval(()=>run('status'),10000);
+</script></body></html>
