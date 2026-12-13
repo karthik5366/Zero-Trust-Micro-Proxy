@@ -46,7 +46,6 @@ func (w *tlsErrorLogWriter) Write(p []byte) (n int, err error) {
 					StatusCode:    495, // SSL Certificate Error
 					Decision:      "TLS_REJECT",
 					Reason:        fmt.Sprintf("tls handshake abort: %s", reason),
-					DurationUS:    50, // TLS handshake processing time estimate
 				})
 			}
 		}
@@ -100,6 +99,22 @@ func loadTLSBundle(certPath, keyPath, caPath string) (*TLSBundle, error) {
 		return nil, fmt.Errorf("parse CA cert failed: no valid PEM certificates found")
 	}
 
+	leaf, err := x509.ParseCertificate(cert.Certificate[0])
+	if err != nil {
+		return nil, err
+	}
+	intermediate := x509.NewCertPool()
+	for _, der := range cert.Certificate[1:] {
+		issuer, err := x509.ParseCertificate(der)
+		if err != nil {
+			return nil, err
+		}
+		intermediate.AddCert(issuer)
+	}
+	if _, err := leaf.Verify(x509.VerifyOptions{Roots: caPool, Intermediates: intermediate, DNSName: getEnv("ZS_GATEWAY_DNS_NAME", "localhost")}); err != nil {
+		return nil, fmt.Errorf("invalid gateway certificate: %w", err)
+	}
+	cert.Leaf = leaf
 	return &TLSBundle{
 		Cert:   cert,
 		CAPool: caPool,
@@ -107,7 +122,7 @@ func loadTLSBundle(certPath, keyPath, caPath string) (*TLSBundle, error) {
 }
 
 // startCertWatcher monitors certPath, keyPath, and caPath for disk modifications
-// and hot-swaps activeTLSBundle atomically with zero dropped connections and zero downtime.
+// and activates a validated replacement for subsequent handshakes.
 func startCertWatcher(certPath, keyPath, caPath string) {
 	go func() {
 		getModTime := func(p string) time.Time {
@@ -152,7 +167,7 @@ func startCertWatcher(certPath, keyPath, caPath string) {
 
 				activeTLSBundle.Store(bundle)
 				lastMod = maxMod
-				log.Println("[tls] hot-reloaded certificates with zero downtime")
+				log.Println("[tls] activated validated gateway certificate")
 
 				if globalAuditLogger != nil {
 					globalAuditLogger.Log(AuditEntry{
@@ -164,8 +179,7 @@ func startCertWatcher(certPath, keyPath, caPath string) {
 						Path:          "/tls/reload",
 						StatusCode:    http.StatusOK,
 						Decision:      "CERT_RELOAD",
-						Reason:        "zero-downtime x509 cert hot-reload",
-						DurationUS:    10,
+						Reason:        "activated validated gateway certificate",
 					})
 				}
 			}
@@ -174,25 +188,13 @@ func startCertWatcher(certPath, keyPath, caPath string) {
 }
 
 func main() {
-	fmt.Println("╔══════════════════════════════════════════════════════╗")
-	fmt.Println("║  ZetaShield V2.3 — Hardened Zero-Trust Data Plane    ║")
-	fmt.Println("╠══════════════════════════════════════════════════════╣")
-	fmt.Println("║  mTLS      : STRICT (x509 client verification)       ║")
-	fmt.Println("║  Identity  : SPIFFE SAN (unforgeable cryptographic)  ║")
-	fmt.Println("║  Engine    : Lock-Free Atomic Snapshots              ║")
-	fmt.Println("║  Audit     : Tamper-Evident SHA-256 Hash Chain       ║")
-	fmt.Println("║  Defense   : Token-Bucket & L7 Path Traversal Guard  ║")
-	fmt.Println("╚══════════════════════════════════════════════════════╝")
-
-	policyPath := getEnv("ZS_POLICY_PATH", "../policy.yaml")
-	if err := loadPolicy(policyPath); err != nil {
-		log.Fatalf("FATAL: %v", err)
+	fmt.Println("ZetaShield 2.4.0 | mTLS HTTP gateway")
+	seed := getEnv("ZS_POLICY_PATH", "../policy.yaml")
+	if err := initAccessState(seed, os.Getenv("ZS_STATE_DIR")); err != nil {
+		log.Fatalf("cannot initialize access state: %v", err)
 	}
-	if snap := activeSnapshot.Load(); snap != nil && snap.Policy.Mode != "" {
-		setActiveMode(snap.Policy.Mode)
-	}
-	fmt.Printf("[policy] Initialized policy snapshot from %s\n", policyPath)
-	startPolicyWatcher(policyPath)
+	fmt.Printf("[policy] Enforcing revision %s from %s\n", activeSnapshot.Load().Revision, getPolicyPath())
+	startPolicyWatcher(getPolicyPath())
 
 	auditPath := getEnv("ZS_AUDIT_PATH", "audit.log.jsonl")
 	var err error
@@ -216,6 +218,11 @@ func main() {
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
+		snap := activeSnapshot.Load()
+		revision := ""
+		if snap != nil {
+			revision = snap.Revision
+		}
 		sc := &statusCaptureResponseWriter{ResponseWriter: w}
 
 		clientIP := r.RemoteAddr
@@ -247,16 +254,17 @@ func main() {
 			}
 
 			globalAuditLogger.Log(AuditEntry{
-				Timestamp:     time.Now().UTC().Format(time.RFC3339Nano),
-				ClientIP:      clientIP,
-				Identity:      identity,
-				TargetBackend: targetBackend,
-				Method:        r.Method,
-				Path:          r.URL.Path,
-				StatusCode:    statusCode,
-				Decision:      decision,
-				Reason:        reason,
-				DurationUS:    durationUS,
+				Timestamp:      time.Now().UTC().Format(time.RFC3339Nano),
+				ClientIP:       clientIP,
+				Identity:       identity,
+				TargetBackend:  targetBackend,
+				Method:         r.Method,
+				Path:           r.URL.Path,
+				StatusCode:     statusCode,
+				Decision:       decision,
+				Reason:         reason,
+				DurationUS:     durationUS,
+				PolicyRevision: revision,
 			})
 		}()
 
@@ -279,16 +287,15 @@ func main() {
 		}
 
 		// CHECKPOINT 3: Policy Authorization (Deny-by-Default / Learning Mode)
-		matchedRule, allowed := checkPolicy(identity, r.Method, r.URL.Path)
-
-		snap := activeSnapshot.Load()
-		mode := getActiveMode()
-		defaultRate := 5000.0
-		defaultBurst := 1000.0
-		if snap != nil {
-			defaultRate = snap.Policy.DefaultRateLimit
-			defaultBurst = snap.Policy.DefaultBurst
+		if snap == nil {
+			reason = "no active policy"
+			http.Error(sc, "503 Service Unavailable", http.StatusServiceUnavailable)
+			return
 		}
+		matchedRule, allowed := snap.checkPolicy(identity, r.Method, r.URL.Path)
+		mode := getActiveMode()
+		defaultRate := snap.EffectiveRate
+		defaultBurst := snap.EffectiveBurst
 
 		if !allowed {
 			if matchedRule == "revoked" {
@@ -323,7 +330,7 @@ func main() {
 		}
 
 		// CHECKPOINT 5: Pre-Warmed Reverse Proxy Dispatch
-		proxy, target, routable := getProxyForRoute(r.URL.Path)
+		proxy, target, routable := snap.getProxyForRoute(r.URL.Path)
 		if !routable {
 			decision = "DENY"
 			reason = "no route configured for path"
@@ -331,18 +338,22 @@ func main() {
 			return
 		}
 		targetBackend = target
-		reason = fmt.Sprintf("routed to %s", target)
+		reason += fmt.Sprintf(", routed to %s", target)
 
-		// Pass identity internally to proxy director for Hop-2 HMAC injection
+		// Internal identity is replaced on every request before forwarding.
 		r.Header.Set("X-Identity-Internal", identity)
 		proxy.ServeHTTP(sc, r)
 	})
 
 	listenAddr := getEnv("ZS_LISTEN_ADDR", ":8443")
 	server := &http.Server{
-		Addr:     listenAddr,
-		Handler:  handler,
-		ErrorLog: log.New(&tlsErrorLogWriter{}, "", 0),
+		Addr:              listenAddr,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       20 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       90 * time.Second,
+		Handler:           handler,
+		ErrorLog:          log.New(&tlsErrorLogWriter{}, "", 0),
 		TLSConfig: &tls.Config{
 			ClientCAs:    initialBundle.CAPool,
 			ClientAuth:   tls.RequireAndVerifyClientCert,
@@ -391,6 +402,9 @@ func main() {
 	if err := controlServer.Shutdown(shutdownCtx); err != nil {
 		log.Printf("[shutdown] Control server shutdown error: %v", err)
 	}
-	globalAuditLogger.Close()
-	fmt.Println("[shutdown] ZetaShield cleanly stopped. All audit buffers flushed to disk.")
+	if err := globalAuditLogger.Close(); err != nil {
+		log.Printf("[shutdown] audit finalization: %v", err)
+		return
+	}
+	fmt.Println("[shutdown] Gateway stopped and audit queue drained.")
 }

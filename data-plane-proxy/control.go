@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -21,8 +22,8 @@ var controlStartTime = time.Now()
 
 // checkAdminAuth verifies the admin bearer token or X-ZetaShield-Admin-Token header.
 func checkAdminAuth(r *http.Request, adminToken string) bool {
-	if adminToken == "" {
-		return true
+	if strings.TrimSpace(adminToken) == "" {
+		return false
 	}
 	token := r.Header.Get("X-ZetaShield-Admin-Token")
 	if token != "" && subtle.ConstantTimeCompare([]byte(token), []byte(adminToken)) == 1 {
@@ -50,7 +51,6 @@ func rejectUnauthorizedAdmin(w http.ResponseWriter, r *http.Request) {
 			StatusCode:    http.StatusUnauthorized,
 			Decision:      "CONTROL_DENY",
 			Reason:        "missing or invalid admin token",
-			DurationUS:    10,
 		})
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -68,13 +68,22 @@ func writeJSONError(w http.ResponseWriter, statusCode int, msg string) {
 	})
 }
 
-// enableCORS wraps a handler to permit cross-origin access from dashboards and tools.
-func enableCORS(next http.Handler) http.Handler {
+// Keep the control plane same-origin. CLI clients send no Origin header.
+func controlHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, X-ZetaShield-Admin-Token")
-
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		origin := "http://" + r.Host
+		if r.TLS != nil {
+			origin = "https://" + r.Host
+		}
+		if incoming := r.Header.Get("Origin"); incoming != "" && incoming != origin {
+			writeJSONError(w, http.StatusForbidden, "control plane requires same-origin access")
+			return
+		}
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusOK)
 			return
@@ -85,7 +94,7 @@ func enableCORS(next http.Handler) http.Handler {
 
 // startControlServer starts the embedded Control Plane & Telemetry server on ZS_CONTROL_ADDR.
 func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
-	adminToken := getEnv("ZS_ADMIN_TOKEN", "zetashield-admin-secret-2026")
+	adminToken := os.Getenv("ZS_ADMIN_TOKEN")
 	mux := http.NewServeMux()
 
 	// 1. Cluster Status & Health Endpoint
@@ -93,66 +102,82 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 		snap := activeSnapshot.Load()
 		mode := getActiveMode()
 
-		// Real-time ledger verification
-		count, err := VerifyAuditFile(auditPath)
-		ledgerStatus := map[string]any{
-			"verified_records": count,
-			"latest_hash":      globalAuditLogger.LatestHash(),
-			"intact":           err == nil,
-			"error_msg":        "",
-		}
-		if err != nil {
-			ledgerStatus["error_msg"] = err.Error()
-		}
-
-		// Collect revoked identities (static YAML + dynamic 1-click)
-		revokedMap := make(map[string]bool)
+		revokedList, static, emergency := revokedLists(snap)
 		routes := map[string]string{}
 		rules := []PolicyRule{}
+		revision := ""
 		if snap != nil {
-			for _, id := range snap.Policy.RevokedIdentities {
-				revokedMap[id] = true
-			}
 			routes = snap.Policy.Routes
-			rules = snap.Policy.Rules
-		}
-		dynamicRevoked.Range(func(key, value any) bool {
-			revokedMap[key.(string)] = true
-			return true
-		})
-
-		revokedList := make([]string, 0, len(revokedMap))
-		for id := range revokedMap {
-			revokedList = append(revokedList, id)
+			if snap.Policy.Rules != nil {
+				rules = snap.Policy.Rules
+			}
+			revision = snap.Revision
 		}
 
 		discovered := getDiscoveredRules()
 
-		// Generate candidate YAML snippet from discovered rules
-		var yamlSnippet strings.Builder
+		snippet := ""
 		if len(discovered) > 0 {
-			yamlSnippet.WriteString("# Auto-Generated Rules from Learning Mode\n")
-			for _, r := range discovered {
-				yamlSnippet.WriteString(fmt.Sprintf("- identity: %s\n  path_prefix: %s\n  methods: %v\n",
-					r.Identity, r.PathPrefix, r.Methods))
+			data, err := yaml.Marshal(discovered)
+			if err == nil {
+				snippet = string(data)
 			}
 		}
 
 		resp := map[string]any{
-			"version":            "2.3-enterprise",
-			"uptime_sec":         int(time.Since(controlStartTime).Seconds()),
-			"mode":               mode,
-			"metrics":            globalAuditLogger.GetMetrics(),
-			"ledger":             ledgerStatus,
-			"routes":             routes,
-			"rules":              rules,
-			"revoked_identities": revokedList,
-			"discovered_rules":   discovered,
-			"discovered_yaml":    yamlSnippet.String(),
+			"version":                      "2.4.0",
+			"policy_revision":              revision,
+			"static_revoked_identities":    static,
+			"emergency_revoked_identities": emergency,
+			"uptime_sec":                   int(time.Since(controlStartTime).Seconds()),
+			"mode":                         mode,
+			"metrics":                      globalAuditLogger.GetMetrics(),
+			"ledger":                       globalAuditLogger.ledgerStatus(),
+			"routes":                       routes,
+			"rules":                        rules,
+			"revoked_identities":           revokedList,
+			"discovered_rules":             discovered,
+			"discovered_yaml":              snippet,
 		}
 
+		if snap != nil {
+			resp["effective_rate_limit"] = snap.EffectiveRate
+			resp["effective_burst"] = snap.EffectiveBurst
+		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
+	})
+
+	// Renewal checks need only a current revocation list, independent of log size.
+	mux.HandleFunc("/api/v1/revocations", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			writeJSONError(w, http.StatusMethodNotAllowed, "GET required")
+			return
+		}
+		if !checkAdminAuth(r, adminToken) {
+			rejectUnauthorizedAdmin(w, r)
+			return
+		}
+		ids, _, _ := revokedLists(activeSnapshot.Load())
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"revoked_identities": ids})
+	})
+	mux.HandleFunc("/api/v1/audit/verify", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSONError(w, http.StatusMethodNotAllowed, "POST required")
+			return
+		}
+		if !checkAdminAuth(r, adminToken) {
+			rejectUnauthorizedAdmin(w, r)
+			return
+		}
+		if globalAuditLogger == nil {
+			writeJSONError(w, http.StatusServiceUnavailable, "audit unavailable")
+			return
+		}
+		globalAuditLogger.verify()
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(globalAuditLogger.ledgerStatus())
 	})
 
 	// 2. Recent Audit Stream Query
@@ -231,14 +256,17 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 		}
 
 		action := strings.ToLower(strings.TrimSpace(payload.Action))
-		if action != "revoke" && action != "unrevoke" {
+		if action == "" {
 			action = "revoke"
 		}
-
-		if action == "revoke" {
-			dynamicRevoked.Store(id, true)
-		} else {
-			dynamicRevoked.Delete(id)
+		if action != "revoke" && action != "unrevoke" {
+			writeJSONError(w, http.StatusBadRequest, "invalid revocation action")
+			return
+		}
+		if err := changeRevocation(id, action == "revoke"); err != nil {
+			log.Printf("[state] revocation save failed: %v", err)
+			writeJSONError(w, http.StatusInternalServerError, "cannot persist emergency revocation change")
+			return
 		}
 
 		// Log control-plane administrative event in audit ledger
@@ -252,7 +280,6 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 			StatusCode:    http.StatusOK,
 			Decision:      strings.ToUpper(action) + "D",
 			Reason:        fmt.Sprintf("kill-switch %sd %s", action, id),
-			DurationUS:    10,
 		})
 
 		w.Header().Set("Content-Type", "application/json")
@@ -302,7 +329,6 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 			StatusCode:    http.StatusOK,
 			Decision:      "MODE_CHANGE",
 			Reason:        fmt.Sprintf("gateway mode set to %s", mode),
-			DurationUS:    10,
 		})
 
 		w.Header().Set("Content-Type", "application/json")
@@ -316,7 +342,12 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 	mux.HandleFunc("/api/v1/policy", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
-			cfg := getActivePolicySnapshot()
+			snap := activeSnapshot.Load()
+			if snap == nil {
+				writeJSONError(w, http.StatusServiceUnavailable, "policy unavailable")
+				return
+			}
+			cfg := snap.Policy
 			rawYAML, err := yaml.Marshal(&cfg)
 			if err != nil {
 				writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("failed to serialize policy: %v", err))
@@ -324,9 +355,10 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 			}
 			w.Header().Set("Content-Type", "application/json")
 			json.NewEncoder(w).Encode(map[string]any{
-				"yaml":         string(rawYAML),
-				"routes_count": len(cfg.Routes),
-				"rules_count":  len(cfg.Rules),
+				"yaml":            string(rawYAML),
+				"policy_revision": snap.Revision,
+				"routes_count":    len(cfg.Routes),
+				"rules_count":     len(cfg.Rules),
 			})
 
 		case http.MethodPost:
@@ -335,7 +367,7 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 				return
 			}
 
-			rawBody, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+			rawBody, err := io.ReadAll(r.Body)
 			if err != nil {
 				writeJSONError(w, http.StatusBadRequest, "failed to read request body")
 				return
@@ -347,17 +379,20 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 				return
 			}
 
+			baseRevision := ""
 			yamlInput := trimmed
 			ct := strings.ToLower(r.Header.Get("Content-Type"))
 			if strings.Contains(ct, "application/json") || strings.HasPrefix(trimmed, "{") {
 				var payload struct {
-					YAML string `json:"yaml"`
+					YAML         string `json:"yaml"`
+					BaseRevision string `json:"base_revision"`
 				}
 				if err := json.Unmarshal(rawBody, &payload); err != nil {
 					writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("invalid JSON payload: %v", err))
 					return
 				}
 				yamlInput = payload.YAML
+				baseRevision = payload.BaseRevision
 			}
 
 			if strings.TrimSpace(yamlInput) == "" {
@@ -365,42 +400,50 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 				return
 			}
 
-			var candidate PolicyConfig
-			if err := yaml.Unmarshal([]byte(yamlInput), &candidate); err != nil {
-				writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("invalid YAML syntax (retaining active policy): %v", err))
+			candidate, err := parsePolicy([]byte(yamlInput))
+			if err != nil {
+				writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("invalid policy YAML: %v", err))
 				return
 			}
-
-			if err := applyAndPersistPolicy(candidate, getPolicyPath()); err != nil {
-				writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("policy rejected (retaining active policy): %v", err))
+			if strings.EqualFold(strings.TrimSpace(candidate.Mode), "learning") {
+				writeJSONError(w, http.StatusBadRequest, "learning is temporary, use the mode endpoint")
 				return
 			}
-
-			// Sync runtime mode if specified cleanly in candidate
-			updated := getActivePolicySnapshot()
-			if candidate.Mode == "enforce" || candidate.Mode == "learning" {
-				setActiveMode(candidate.Mode)
-				updated.Mode = candidate.Mode
+			snap, err := savePolicy(candidate, getPolicyPath(), baseRevision)
+			if err != nil {
+				code := http.StatusBadRequest
+				var ioErr *os.PathError
+				var renameErr *os.LinkError
+				if errors.Is(err, errStalePolicy) {
+					code = http.StatusConflict
+				}
+				if errors.As(err, &ioErr) || errors.As(err, &renameErr) {
+					code = http.StatusInternalServerError
+				}
+				writeJSONError(w, code, fmt.Sprintf("policy rejected (retaining active policy): %v", err))
+				return
 			}
+			updated := snap.Policy
 
 			globalAuditLogger.Log(AuditEntry{
-				Timestamp:     time.Now().UTC().Format(time.RFC3339Nano),
-				ClientIP:      r.RemoteAddr,
-				Identity:      "control-plane-admin",
-				TargetBackend: "none",
-				Method:        "CONTROL",
-				Path:          "/api/v1/policy",
-				StatusCode:    http.StatusOK,
-				Decision:      "POLICY_UPDATE",
-				Reason:        fmt.Sprintf("hot-deployed policy (%d routes, %d rules)", len(updated.Routes), len(updated.Rules)),
-				DurationUS:    10,
+				Timestamp:      time.Now().UTC().Format(time.RFC3339Nano),
+				ClientIP:       r.RemoteAddr,
+				Identity:       "control-plane-admin",
+				TargetBackend:  "none",
+				Method:         "CONTROL",
+				Path:           "/api/v1/policy",
+				StatusCode:     http.StatusOK,
+				Decision:       "POLICY_UPDATE",
+				PolicyRevision: snap.Revision,
+				Reason:         fmt.Sprintf("hot-deployed policy (%d routes, %d rules)", len(updated.Routes), len(updated.Rules)),
 			})
 
 			w.Header().Set("Content-Type", "application/json")
 			json.NewEncoder(w).Encode(map[string]any{
-				"status":       "ok",
-				"routes_count": len(updated.Routes),
-				"rules_count":  len(updated.Rules),
+				"status":          "ok",
+				"routes_count":    len(updated.Routes),
+				"policy_revision": snap.Revision,
+				"rules_count":     len(updated.Rules),
 			})
 
 		default:
@@ -446,7 +489,6 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 			StatusCode:    http.StatusOK,
 			Decision:      "POLICY_PROMOTED",
 			Reason:        fmt.Sprintf("approved rule %s -> %s %v", rule.Identity, rule.PathPrefix, rule.Methods),
-			DurationUS:    10,
 		})
 
 		w.Header().Set("Content-Type", "application/json")
@@ -469,8 +511,9 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 			req.URL.RawPath = ""
 			req.Host = caTarget.Host
 		}
+		caProxy.Transport = sharedTransport
 		caProxy.ModifyResponse = func(resp *http.Response) error {
-			// Prevent duplicate CORS headers alongside outer enableCORS middleware
+			// Prevent duplicate CORS headers alongside outer controlHeaders middleware
 			resp.Header.Del("Access-Control-Allow-Origin")
 			resp.Header.Del("Access-Control-Allow-Methods")
 			resp.Header.Del("Access-Control-Allow-Headers")
@@ -496,8 +539,11 @@ func startControlServer(addr, auditPath, dashboardDir string) *http.Server {
 	})
 
 	server := &http.Server{
-		Addr:    addr,
-		Handler: enableCORS(mux),
+		Addr:              addr,
+		Handler:           controlHeaders(mux),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
 	go func() {

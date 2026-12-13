@@ -340,7 +340,7 @@ func TestLearningModeAndAutoDiscovery(t *testing.T) {
 }
 
 func TestControlPlaneAdminTokenAuth(t *testing.T) {
-	adminToken := "zetashield-admin-secret-2026"
+	adminToken := "test-admin"
 
 	// 1. Check checkAdminAuth unit logic
 	req1 := httptest.NewRequest(http.MethodPost, "/api/v1/mode", nil)
@@ -368,6 +368,9 @@ func TestControlPlaneAdminTokenAuth(t *testing.T) {
 
 	// 2. Integration test against startControlServer handler
 	tempDir := t.TempDir()
+	t.Setenv("ZS_ADMIN_TOKEN", adminToken)
+	setPolicyPath(filepath.Join(tempDir, "policy.yaml"))
+	defer setPolicyPath("")
 	auditFile := filepath.Join(tempDir, "control_audit.log.jsonl")
 	srv := startControlServer(":0", auditFile, tempDir)
 	defer srv.Close()
@@ -546,7 +549,7 @@ rules:
 		activeSnapshot.Store(nil)
 	}()
 
-	adminToken := "zetashield-admin-secret-2026"
+	adminToken := "test-admin"
 	t.Setenv("ZS_ADMIN_TOKEN", adminToken)
 	srv := startControlServer(":0", auditFile, tempDir)
 	defer srv.Close()
@@ -663,7 +666,7 @@ rules:
 	setActiveMode("learning")
 	recordDiscoveredRule(ordersID, "GET", "/payments/balance")
 
-	adminToken := "zetashield-admin-secret-2026"
+	adminToken := "test-admin"
 	t.Setenv("ZS_ADMIN_TOKEN", adminToken)
 	srv := startControlServer(":0", auditFile, tempDir)
 	defer srv.Close()

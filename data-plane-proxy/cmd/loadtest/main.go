@@ -1,4 +1,4 @@
-// cmd/loadtest/main.go — ZetaShield V2.3 Concurrent Stress Benchmark
+// cmd/loadtest/main.go — ZetaShield V2.4 Concurrent Stress Benchmark
 //
 // Measures real multi-worker throughput (RPS) and tail latency (P50 / P95 / P99):
 //
@@ -118,14 +118,17 @@ func runConcurrentBench(mode string, client *http.Client, targetURL string, tota
 				resp, err := client.Get(targetURL)
 				if err != nil {
 					errCount.Add(1)
-					latencies[idx] = time.Since(t0)
 					continue
 				}
-				io.Copy(io.Discard, resp.Body)
+				_, readErr := io.Copy(io.Discard, resp.Body)
 				resp.Body.Close()
-				latencies[idx] = time.Since(t0)
+				if readErr != nil {
+					errCount.Add(1)
+					continue
+				}
 
 				if resp.StatusCode == http.StatusOK {
+					latencies[idx] = time.Since(t0)
 					ok200.Add(1)
 				} else if resp.StatusCode == http.StatusTooManyRequests {
 					rate429.Add(1)
@@ -138,8 +141,14 @@ func runConcurrentBench(mode string, client *http.Client, targetURL string, tota
 	wg.Wait()
 	wall := time.Since(startWall)
 
-	mean, p50, p95, p99 := computePercentiles(latencies)
-	rps := float64(totalReqs) / wall.Seconds()
+	success := latencies[:0]
+	for _, d := range latencies {
+		if d > 0 {
+			success = append(success, d)
+		}
+	}
+	mean, p50, p95, p99 := computePercentiles(success)
+	rps := float64(ok200.Load()) / wall.Seconds()
 
 	return benchResult{
 		mode:        mode,
@@ -171,7 +180,7 @@ func computePercentiles(l []time.Duration) (mean, p50, p95, p99 time.Duration) {
 	}
 
 	idx := func(pct int) int {
-		i := len(sorted) * pct / 100
+		i := (len(sorted)*pct+99)/100 - 1
 		if i >= len(sorted) {
 			i = len(sorted) - 1
 		}
@@ -210,7 +219,7 @@ func main() {
 	directClient := newDirectClient(*concurrency)
 	gatewayClient := newMTLSClient(*concurrency)
 
-	fmt.Printf("ZetaShield V2.3 — Concurrent Stress Benchmark (%d requests, %d workers)\n", *totalReqs, *concurrency)
+	fmt.Printf("ZetaShield V2.4 — Concurrent Stress Benchmark (%d requests, %d workers)\n", *totalReqs, *concurrency)
 	fmt.Printf("Direct URL:  %s\n", *directURL)
 	fmt.Printf("Gateway URL: %s\n\n", *gwURL)
 
@@ -222,20 +231,31 @@ func main() {
 
 	fmt.Println("────────────────────────────────────────────────────────────────────────────────────────────────────")
 	fmt.Printf("%-20s | %-7s | %-6s | %-8s | %-6s | %-10s | %-10s | %-10s | %-10s\n",
-		"MODE", "WORKERS", "REQS", "200 OK%", "ERRS", "RPS", "P50", "P95", "P99")
+		"MODE", "WORKERS", "REQS", "200 OK%", "ERRS", "200 RPS", "P50", "P95", "P99")
 	fmt.Println("────────────────────────────────────────────────────────────────────────────────────────────────────")
 	for _, r := range []benchResult{directRes, gwRes} {
+		if r.ok200 == 0 {
+			fmt.Printf("%-20s | 0/%d successful. Latency unavailable.\n", r.mode, r.total)
+			continue
+		}
 		okPct := (float64(r.ok200) / float64(r.total)) * 100.0
 		fmt.Printf("%-20s | %-7d | %-6d | %6.2f%%  | %-6d | %-10.1f | %-10s | %-10s | %-10s\n",
 			r.mode, r.concurrency, r.total, okPct, r.errors+r.rate429, r.rps,
 			r.p50.Round(time.Microsecond), r.p95.Round(time.Microsecond), r.p99.Round(time.Microsecond))
 	}
 	fmt.Println("────────────────────────────────────────────────────────────────────────────────────────────────────")
+	if gwRes.ok200 == 0 || directRes.ok200 == 0 {
+		fmt.Println("Overhead unavailable. Both targets require successful responses.")
+		if gwRes.ok200 == 0 {
+			os.Exit(1)
+		}
+		return
+	}
 	fmt.Printf("\nDirect Mean Latency:          %s (wall: %s)\n", directRes.mean.Round(time.Microsecond), directRes.wallTime.Round(time.Millisecond))
 	fmt.Printf("ZetaShield Mean Latency:      %s (wall: %s)\n", gwRes.mean.Round(time.Microsecond), gwRes.wallTime.Round(time.Millisecond))
-	fmt.Printf("Median Enforcement Overhead:  %s (P50 diff)\n", (gwRes.p50 - directRes.p50).Round(time.Microsecond))
+	fmt.Printf("Median difference:            %s (P50 diff)\n", (gwRes.p50 - directRes.p50).Round(time.Microsecond))
 	if directRes.rate429 > 0 || gwRes.rate429 > 0 {
 		fmt.Printf("Rate-Limited (429):           Direct=%d, Gateway=%d\n", directRes.rate429, gwRes.rate429)
 	}
-	fmt.Println("\nOverhead includes: concurrent mTLS + SAN extraction + atomic policy lookup + token-bucket + Hop-2 HMAC + SHA-256 audit log.")
+	fmt.Println("\nOnly complete HTTP 200 responses contribute to percentiles and throughput.")
 }

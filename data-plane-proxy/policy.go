@@ -1,8 +1,13 @@
 package main
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"errors"
 	"fmt"
+	"io"
 	"log"
+	"math"
 	"net/http/httputil"
 	"net/url"
 	"os"
@@ -37,9 +42,12 @@ type PolicyRule struct {
 
 // GatewaySnapshot holds an immutable, atomic snapshot of the active configuration.
 type GatewaySnapshot struct {
-	Policy     PolicyConfig
-	Proxies    map[string]*httputil.ReverseProxy
-	RevokedSet map[string]bool
+	Revision       string
+	Policy         PolicyConfig
+	EffectiveRate  float64
+	EffectiveBurst float64
+	Proxies        map[string]*httputil.ReverseProxy
+	RevokedSet     map[string]bool
 }
 
 var (
@@ -58,6 +66,7 @@ var (
 
 	// discoveredRules maps "identity|prefix" -> PolicyRule observed during Learning Mode.
 	discoveredRules sync.Map
+	discoveryMu     sync.Mutex
 
 	// policyApplyMu serializes Control Plane policy mutations and disk persistence.
 	policyApplyMu    sync.Mutex
@@ -89,7 +98,7 @@ func getEnvFloat(key string, fallback float64) float64 {
 		return fallback
 	}
 	val, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
-	if err != nil || val <= 0 {
+	if err != nil || val <= 0 || math.IsInf(val, 0) || math.IsNaN(val) {
 		return fallback
 	}
 	return val
@@ -130,6 +139,8 @@ func extractPrefix(path string) string {
 }
 
 func recordDiscoveredRule(identity, method, path string) {
+	discoveryMu.Lock()
+	defer discoveryMu.Unlock()
 	prefix := extractPrefix(path)
 	key := fmt.Sprintf("%s|%s", identity, prefix)
 	if existing, ok := discoveredRules.Load(key); ok {
@@ -142,7 +153,7 @@ func recordDiscoveredRule(identity, method, path string) {
 			}
 		}
 		if !methodFound {
-			rule.Methods = append(rule.Methods, method)
+			rule.Methods = append(append([]string(nil), rule.Methods...), method)
 			discoveredRules.Store(key, rule)
 		}
 		return
@@ -155,7 +166,7 @@ func recordDiscoveredRule(identity, method, path string) {
 }
 
 func getDiscoveredRules() []PolicyRule {
-	var rules []PolicyRule
+	rules := []PolicyRule{}
 	discoveredRules.Range(func(key, value any) bool {
 		rules = append(rules, value.(PolicyRule))
 		return true
@@ -194,13 +205,6 @@ func matchPathPrefix(reqPath, rulePrefix string) bool {
 	return false
 }
 
-func shortServiceIdentity(identity string) string {
-	if idx := strings.LastIndex(identity, "/"); idx >= 0 {
-		return identity[idx+1:]
-	}
-	return identity
-}
-
 func expandSPIFFEIdentity(id string) string {
 	id = strings.TrimSpace(id)
 	if id == "" {
@@ -225,18 +229,19 @@ func normalizeAndValidatePolicy(candidate *PolicyConfig) error {
 		return fmt.Errorf("invalid mode %q: must be 'enforce' or 'learning'", candidate.Mode)
 	}
 
-	if envRate := getEnvFloat("ZS_DEFAULT_RATE_LIMIT", 0); envRate > 0 {
-		candidate.DefaultRateLimit = envRate
-	} else if candidate.DefaultRateLimit <= 0 {
+	// Learning may be activated only by the runtime endpoint. Legacy
+	// learning files load with enforcement enabled, even after a restart.
+	candidate.Mode = "enforce"
+	if math.IsNaN(candidate.DefaultRateLimit) || math.IsNaN(candidate.DefaultBurst) || math.IsInf(candidate.DefaultRateLimit, 0) || math.IsInf(candidate.DefaultBurst, 0) {
+		return fmt.Errorf("rate limit and burst must be finite")
+	}
+
+	if candidate.DefaultRateLimit <= 0 {
 		candidate.DefaultRateLimit = 5000
 	}
-
-	if envBurst := getEnvFloat("ZS_DEFAULT_BURST", 0); envBurst > 0 {
-		candidate.DefaultBurst = envBurst
-	} else if candidate.DefaultBurst <= 0 {
+	if candidate.DefaultBurst <= 0 {
 		candidate.DefaultBurst = 1000
 	}
-
 	if len(candidate.Routes) == 0 {
 		return fmt.Errorf("policy validation failed: routes cannot be empty")
 	}
@@ -249,8 +254,11 @@ func normalizeAndValidatePolicy(candidate *PolicyConfig) error {
 			return fmt.Errorf("invalid route prefix %q: must start with '/'", prefix)
 		}
 		u, err := url.Parse(t)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
 			return fmt.Errorf("invalid upstream URL for route %s: %q", p, target)
+		}
+		if _, ok := cleanRoutes[p]; ok {
+			return fmt.Errorf("duplicate normalized route %q", p)
 		}
 		cleanRoutes[p] = t
 	}
@@ -291,7 +299,7 @@ func buildSnapshot(candidate PolicyConfig) (*GatewaySnapshot, error) {
 	for _, id := range candidate.RevokedIdentities {
 		trimmed := strings.TrimSpace(id)
 		if trimmed != "" {
-			revokedSet[trimmed] = true
+			revokedSet[expandSPIFFEIdentity(trimmed)] = true
 		}
 	}
 
@@ -304,10 +312,18 @@ func buildSnapshot(candidate PolicyConfig) (*GatewaySnapshot, error) {
 		proxies[prefix] = proxy
 	}
 
+	canonical, err := yaml.Marshal(candidate)
+	if err != nil {
+		return nil, err
+	}
+	digest := sha256.Sum256(canonical)
 	return &GatewaySnapshot{
-		Policy:     candidate,
-		Proxies:    proxies,
-		RevokedSet: revokedSet,
+		Revision:       fmt.Sprintf("%x", digest[:6]),
+		EffectiveRate:  getEnvFloat("ZS_DEFAULT_RATE_LIMIT", candidate.DefaultRateLimit),
+		EffectiveBurst: getEnvFloat("ZS_DEFAULT_BURST", candidate.DefaultBurst),
+		Policy:         candidate,
+		Proxies:        proxies,
+		RevokedSet:     revokedSet,
 	}, nil
 }
 
@@ -345,55 +361,72 @@ func cloneActivePolicyLocked() PolicyConfig {
 	return clonePolicyConfig(policy)
 }
 
-func getActivePolicySnapshot() PolicyConfig {
-	policyApplyMu.Lock()
-	defer policyApplyMu.Unlock()
-	cfg := cloneActivePolicyLocked()
-	cfg.Mode = getActiveMode()
-	return cfg
+var errStalePolicy = errors.New("policy changed since this draft was loaded, refresh and compare before saving")
+
+func parsePolicy(data []byte) (PolicyConfig, error) {
+	var cfg PolicyConfig
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&cfg); err != nil {
+		return cfg, err
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return cfg, errors.New("expected a single YAML policy document")
+	}
+	return cfg, nil
 }
 
-// applyAndPersistPolicy validates candidate completely, swaps activeSnapshot atomically,
-// writes in-place to disk (Docker bind-mount safe), and updates watcher modTime.
+// buildSnapshot and validation complete before the rename. Publication is the
+// only operation remaining after commit, and cannot fail.
+func publishPolicy(snap *GatewaySnapshot, path string) {
+	activeSnapshot.Store(snap)
+	policyMu.Lock()
+	policy = snap.Policy
+	policyMu.Unlock()
+	setPolicyPath(path)
+	updatePolicyLastMod(path)
+}
+
 func applyAndPersistPolicy(candidate PolicyConfig, policyPath string) error {
-	policyApplyMu.Lock()
-	defer policyApplyMu.Unlock()
-	return applyAndPersistPolicyLocked(candidate, policyPath)
+	_, err := savePolicy(candidate, policyPath, "")
+	return err
 }
 
-func applyAndPersistPolicyLocked(candidate PolicyConfig, policyPath string) error {
-	// 1. Validate candidate completely before touching memory or disk
+func savePolicy(candidate PolicyConfig, path, baseRevision string) (*GatewaySnapshot, error) {
+	policyApplyMu.Lock()
+	defer policyApplyMu.Unlock()
+	if baseRevision != "" {
+		current := activeSnapshot.Load()
+		if current == nil || current.Revision != baseRevision {
+			return nil, errStalePolicy
+		}
+	}
+	if err := applyAndPersistPolicyLocked(candidate, path); err != nil {
+		return nil, err
+	}
+	return activeSnapshot.Load(), nil
+}
+
+func applyAndPersistPolicyLocked(candidate PolicyConfig, path string) error {
+	if strings.TrimSpace(path) == "" {
+		return errors.New("policy path required")
+	}
+	candidate = clonePolicyConfig(candidate)
 	if err := normalizeAndValidatePolicy(&candidate); err != nil {
 		return err
 	}
-
-	// 2. Build immutable snapshot & pre-warm ReverseProxy pool
-	newSnap, err := buildSnapshot(candidate)
+	snap, err := buildSnapshot(candidate)
 	if err != nil {
 		return err
 	}
-
-	// Marshal YAML before modifying memory/disk to catch any serialization error early
-	yamlBytes, err := yaml.Marshal(&candidate)
+	data, err := yaml.Marshal(candidate)
 	if err != nil {
-		return fmt.Errorf("failed to marshal policy YAML: %w", err)
+		return err
 	}
-
-	// 3. Atomic snapshot swap + legacy state sync
-	activeSnapshot.Store(newSnap)
-	policyMu.Lock()
-	policy = candidate
-	policyMu.Unlock()
-
-	// 4. Write in-place to disk using os.WriteFile (avoids Docker single-file bind-mount os.Rename errors)
-	if strings.TrimSpace(policyPath) != "" {
-		if err := os.WriteFile(policyPath, yamlBytes, 0644); err != nil {
-			return fmt.Errorf("failed to persist policy to %s: %w", policyPath, err)
-		}
-		// 5. Update watcher lastMod timestamp atomically so poller avoids redundant reload
-		updatePolicyLastMod(policyPath)
+	if err := commitFile(path, data); err != nil {
+		return fmt.Errorf("failed to commit policy: %w", err)
 	}
-
+	publishPolicy(snap, path)
 	return nil
 }
 
@@ -425,13 +458,12 @@ func promoteDiscoveredRule(identity, pathPrefix string, methods []string) (Polic
 	}
 
 	candidate := cloneActivePolicyLocked()
-	candidate.Mode = getActiveMode()
+	candidate.Mode = "enforce"
 
-	shortTarget := shortServiceIdentity(fullID)
 	promotedIdx := -1
 	for i := range candidate.Rules {
 		rID := candidate.Rules[i].Identity
-		if (rID == fullID || shortServiceIdentity(rID) == shortTarget) && candidate.Rules[i].PathPrefix == prefix {
+		if expandSPIFFEIdentity(rID) == fullID && candidate.Rules[i].PathPrefix == prefix {
 			existingM := make(map[string]bool)
 			for _, em := range candidate.Rules[i].Methods {
 				existingM[strings.ToUpper(strings.TrimSpace(em))] = true
@@ -461,11 +493,13 @@ func promoteDiscoveredRule(identity, pathPrefix string, methods []string) (Polic
 	}
 
 	// Remove matching discovered flows once promoted
+	discoveryMu.Lock()
+	defer discoveryMu.Unlock()
 	normDiscPrefix := extractPrefix(prefix)
 	var keysToDelete []any
 	discoveredRules.Range(func(key, value any) bool {
 		dr := value.(PolicyRule)
-		idMatch := dr.Identity == fullID || shortServiceIdentity(dr.Identity) == shortTarget
+		idMatch := expandSPIFFEIdentity(dr.Identity) == fullID
 		prefixMatch := dr.PathPrefix == prefix || dr.PathPrefix == normDiscPrefix
 		if idMatch && prefixMatch {
 			keysToDelete = append(keysToDelete, key)
@@ -489,8 +523,8 @@ func loadPolicy(path string) error {
 		return fmt.Errorf("cannot read policy file %s: %w", path, err)
 	}
 
-	var candidate PolicyConfig
-	if err := yaml.Unmarshal(data, &candidate); err != nil {
+	candidate, err := parsePolicy(data)
+	if err != nil {
 		return fmt.Errorf("yaml parse error (retaining existing active policy): %w", err)
 	}
 
@@ -503,16 +537,7 @@ func loadPolicy(path string) error {
 		return err
 	}
 
-	activeSnapshot.Store(snapshot)
-
-	// Keep legacy policy variable in sync for test suite compatibility
-	policyMu.Lock()
-	policy = candidate
-	policyMu.Unlock()
-
-	setPolicyPath(path)
-	updatePolicyLastMod(path)
-
+	publishPolicy(snapshot, path)
 	return nil
 }
 
@@ -532,7 +557,7 @@ func startPolicyWatcher(path string) {
 				continue
 			}
 			policyLastModMu.Lock()
-			changed := fi.ModTime().After(policyLastMod)
+			changed := !fi.ModTime().Equal(policyLastMod)
 			policyLastModMu.Unlock()
 
 			if changed {
@@ -549,23 +574,24 @@ func startPolicyWatcher(path string) {
 
 // checkPolicy evaluates whether an identity is authorized for method + path.
 func checkPolicy(identity, method, path string) (string, bool) {
+	return activeSnapshot.Load().checkPolicy(identity, method, path)
+}
+
+func (snap *GatewaySnapshot) checkPolicy(identity, method, path string) (string, bool) {
 	if !isSafePath(path) {
 		return "", false
 	}
 
 	// Check dynamic revocation list (from Control Plane API)
-	if _, isRevoked := dynamicRevoked.Load(identity); isRevoked {
+	if _, isRevoked := dynamicRevoked.Load(expandSPIFFEIdentity(identity)); isRevoked {
 		return "revoked", false
 	}
 
 	var rules []PolicyRule
-	var revokedSet map[string]bool
 
-	snap := activeSnapshot.Load()
 	if snap != nil {
 		rules = snap.Policy.Rules
-		revokedSet = snap.RevokedSet
-		if revokedSet[identity] {
+		if snap.RevokedSet[expandSPIFFEIdentity(identity)] {
 			return "revoked", false
 		}
 	} else {
@@ -575,13 +601,8 @@ func checkPolicy(identity, method, path string) (string, bool) {
 		policyMu.RUnlock()
 	}
 
-	shortName := identity
-	if idx := strings.LastIndex(identity, "/"); idx >= 0 {
-		shortName = identity[idx+1:]
-	}
-
 	for _, rule := range rules {
-		idMatch := rule.Identity == identity || rule.Identity == shortName
+		idMatch := expandSPIFFEIdentity(rule.Identity) == expandSPIFFEIdentity(identity)
 		if !idMatch {
 			continue
 		}
@@ -630,11 +651,14 @@ func routeFor(path string) (string, bool) {
 
 // getProxyForRoute retrieves the pre-warmed ReverseProxy instance for a given path.
 func getProxyForRoute(path string) (*httputil.ReverseProxy, string, bool) {
+	return activeSnapshot.Load().getProxyForRoute(path)
+}
+
+func (snap *GatewaySnapshot) getProxyForRoute(path string) (*httputil.ReverseProxy, string, bool) {
 	if !isSafePath(path) {
 		return nil, "", false
 	}
 
-	snap := activeSnapshot.Load()
 	if snap == nil {
 		target, ok := routeFor(path)
 		if !ok {

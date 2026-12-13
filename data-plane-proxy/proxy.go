@@ -48,10 +48,12 @@ var sharedTransport = &http.Transport{
 		Timeout:   2 * time.Second,
 		KeepAlive: 30 * time.Second,
 	}).DialContext,
-	MaxIdleConns:        256,
-	MaxIdleConnsPerHost: 100,
-	IdleConnTimeout:     90 * time.Second,
-	DisableKeepAlives:   false,
+	ResponseHeaderTimeout: 5 * time.Second,
+	TLSHandshakeTimeout:   5 * time.Second,
+	MaxIdleConns:          256,
+	MaxIdleConnsPerHost:   100,
+	IdleConnTimeout:       90 * time.Second,
+	DisableKeepAlives:     false,
 }
 
 // buildReverseProxy constructs a pre-warmed reverse proxy with header sanitation and Hop-2 HMAC signing.
@@ -61,13 +63,20 @@ func buildReverseProxy(targetURL string) (*httputil.ReverseProxy, error) {
 		return nil, fmt.Errorf("invalid backend target url %s: %w", targetURL, err)
 	}
 
-	proxy := httputil.NewSingleHostReverseProxy(backend)
-	proxy.Transport = sharedTransport
-
-	originalDirector := proxy.Director
-	proxy.Director = func(req *http.Request) {
-		originalDirector(req)
-
+	// Rewrite runs after net/http removes hop-by-hop request headers.
+	// Sign only the final outbound target and derive identity from the
+	// authenticated inbound request, never from a forwarded header.
+	proxy := &httputil.ReverseProxy{Transport: sharedTransport}
+	proxy.Rewrite = func(pr *httputil.ProxyRequest) {
+		// Preserve the sender's ordering and escapes only when parsing
+		// succeeds. Go may otherwise re-encode keys before Rewrite.
+		if raw := pr.In.URL.RawQuery; raw != "" {
+			if _, err := url.ParseQuery(raw); err == nil {
+				pr.Out.URL.RawQuery = raw
+			}
+		}
+		pr.SetURL(backend)
+		req := pr.Out
 		// 1. Sanitize: Strip any untrusted caller-supplied X-ZetaShield-* headers
 		for h := range req.Header {
 			if strings.HasPrefix(strings.ToLower(h), "x-zetashield-") {
@@ -76,7 +85,7 @@ func buildReverseProxy(targetURL string) (*httputil.ReverseProxy, error) {
 		}
 
 		// 2. Identity Propagation: Inject authenticated SPIFFE identity into internal Hop-2 request
-		identity := req.Header.Get("X-Identity-Internal")
+		identity := pr.In.Header.Get("X-Identity-Internal")
 		req.Header.Del("X-Identity-Internal") // Remove internal transport artifact
 
 		if identity != "" {
@@ -85,7 +94,7 @@ func buildReverseProxy(targetURL string) (*httputil.ReverseProxy, error) {
 			// 3. Hop-2 Cryptographic Proof: Sign Hop-2 request if HMAC secret is configured
 			secret := os.Getenv("ZS_HMAC_SECRET")
 			if secret != "" {
-				payload := fmt.Sprintf("%s|%s|%s", req.Method, req.URL.Path, identity)
+				payload := fmt.Sprintf("%s|%s|%s", req.Method, req.URL.RequestURI(), identity)
 				mac := hmac.New(sha256.New, []byte(secret))
 				mac.Write([]byte(payload))
 				req.Header.Set("X-ZetaShield-Signature", hex.EncodeToString(mac.Sum(nil)))
