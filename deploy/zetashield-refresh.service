@@ -1,0 +1,22 @@
+[Unit]
+Description=Refresh the ZetaShield gateway certificate for the current EC2 public IPv4
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/Zero-Trust-Micro-Proxy
+ExecStart=/usr/bin/python3 -I deploy/ec2.py --refresh-only
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+Restart=on-failure
+RestartSec=20
+TimeoutStartSec=90
+
+[Install]
+WantedBy=multi-user.target
