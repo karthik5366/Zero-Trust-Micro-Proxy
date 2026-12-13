@@ -7,6 +7,19 @@ on:
     branches: [main]
 
 jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify real applications, isolation, policy persistence and audit
+        run: python3 scripts/review.py verify
+      - name: Stop the isolated stack
+        if: always() && hashFiles('.review/.env') != ''
+        run: python3 scripts/review.py down
+
   build:
     runs-on: ubuntu-latest
     steps:

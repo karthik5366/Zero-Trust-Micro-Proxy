@@ -6,7 +6,6 @@ import json
 import os
 import secrets
 import subprocess as sp
-import ssl
 import sys
 import tempfile
 import time
@@ -77,13 +76,11 @@ def enroll():
     # This lab only ever activates the completed credential after successful enrollment.
     with tempfile.TemporaryDirectory(dir=LAB) as tmp:
         r = sp.run([sys.executable, "control-plane/enroll.py", "--ca-url", CA, "--token", value["token"],
+                    "--trust-ca", str(LAB / "certs/ca.pem"),
                     "--name", READER, "--out", tmp], env=ENV, cwd=ROOT, capture_output=True)
         require(r.returncode == 0, "Enrollment failed. Check OpenSSL and the CA.")
         for name in [READER + ".pem", READER + "-key.pem", "ca.pem"]:
             require((Path(tmp) / name).is_file(), "Incomplete enrollment")
-        require(ssl.PEM_cert_to_DER_cert((Path(tmp) / "ca.pem").read_text()) ==
-                ssl.PEM_cert_to_DER_cert((LAB / "certs/ca.pem").read_text()),
-                "Unexpected issuer")
         # Only this single-threaded lab reads this transient pair.
         for name in [READER + ".pem", READER + "-key.pem"]:
             os.replace(Path(tmp) / name, LAB / "certs" / name)
@@ -182,7 +179,7 @@ def verify():
     print(f"PASS  {len(events)} HTTP decisions, stale edit, isolated key mount, restart and ledger.")
 
 
-def serve():
+def serve(open_browser=False):
     token = secrets.token_urlsafe(32)
     class LabHandler(http.server.BaseHTTPRequestHandler):
         def send(self, code, content, mime="application/json"):
@@ -229,6 +226,9 @@ def serve():
     print("Access lab    " + ORIGIN + "/\nConsole       " + CONTROL + "/?lab=1&caPort=28445")
     print("Press Ctrl+C to close this window. Use python scripts/review.py down to stop the containers.", flush=True)
     with http.server.HTTPServer(("127.0.0.1", 18446), LabHandler) as server:
+        if open_browser:
+            import webbrowser
+            webbrowser.open(ORIGIN + "/")
         try:
             server.serve_forever()
         except KeyboardInterrupt:
@@ -239,10 +239,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["demo", "verify", "up", "down", "bench", "serve"])
     parser.add_argument("--offline", action="store_true", help="Use only locally cached images, without rebuilding.")
+    parser.add_argument("--open", action="store_true", help="Open the lab in your browser once it is listening.")
     args = parser.parse_args()
     if args.action == "down":
         compose("down", "--timeout", "5")
         return
+    if args.action in ("demo", "serve"):
+        # Avoid resetting a live lab when a presenter accidentally starts it twice.
+        import socket
+        with socket.socket() as probe:
+            try:
+                probe.bind(("127.0.0.1", 18446))
+            except OSError:
+                raise SystemExit(f"Port 18446 is already in use. Check {ORIGIN}/ before restarting.")
     if args.action != "serve":
         prepare(LAB, review=True)
         print("Starting private lab with cached images." if args.offline else "Building the private review stack…", flush=True)
@@ -257,7 +266,7 @@ def main():
         if args.action == "demo":
             reset()
             enroll()
-        serve()
+        serve(args.open)
     else:
         print(CONTROL + "/?caPort=28445")
 
