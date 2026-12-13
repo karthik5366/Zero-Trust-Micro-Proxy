@@ -1,6 +1,30 @@
+# A running Python container can still be importing modules before it binds.
+# Probe each private listener locally so the first gateway request stays a real test.
+x-backend-health: &backend-health
+  test:
+    - CMD
+    - python
+    - -c
+    - |
+      import os, socket
+      with socket.create_connection(("127.0.0.1", int(os.environ["PORT"])), timeout=1):
+          pass
+  interval: 3s
+  timeout: 2s
+  retries: 10
+
 services:
   gateway:
     networks: [documentation, monitoring, catalog]
+    depends_on:
+      orders:
+        condition: service_healthy
+      payments:
+        condition: service_healthy
+  orders:
+    healthcheck: *backend-health
+  payments:
+    healthcheck: *backend-health
   docs:
     image: nginx:alpine
     networks: [documentation]

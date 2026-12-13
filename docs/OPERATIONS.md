@@ -66,6 +66,7 @@ Back up the environment, CA, client credentials, gateway projection, seed, both 
 |---|---|
 | 18446 is busy | Reuse the existing browser session or close its controller with Ctrl+C. Do not reset a live demo from another terminal. |
 | Cached image missing | Reconnect and run `python scripts/review.py verify`. Rehearse offline again. |
+| Lab startup reports an unhealthy dependency | The lab waits for both Orders and Payments to accept local TCP connections before starting the gateway. Check `docker logs --tail 30 zsr3-orders` or `docker logs --tail 30 zsr3-payments` for the service named by Compose. Fix the startup error and rerun `python scripts/review.py verify`. |
 | 401 on management action | Use the token from the matching environment privately. The lab controller needs no visible token. |
 | TLS error | Check time, name or IP, trust root and matching client pair. A rejected handshake has no HTTP status. |
 | 403 on a valid certificate | Check identity, method, path, emergency revocations and current revision. |
