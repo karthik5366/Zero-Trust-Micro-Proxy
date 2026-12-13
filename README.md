@@ -1,14 +1,22 @@
-# ZetaShield
+# ZetaShield · Service access gateway
 
-**A Go gateway for controlling which HTTP operations a workload can use.** ZetaShield authenticates clients with mutual TLS, checks the workload identity, method and path against a policy, and forwards approved requests to a private service. The dashboard shows the decision and the state of the audit log.
+[![CI](https://github.com/karthik5366/Zero-Trust-Micro-Proxy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/karthik5366/Zero-Trust-Micro-Proxy/actions/workflows/ci.yml) · **[Review 3 guide](docs/review-3/README.md)** · [Run the demo](#try-a-real-permission-change) · [Test results](docs/review-3/RESULTS.md) · [Setup](docs/OPERATIONS.md) · [AWS deployment](deploy/CLOUD_DEPLOY.md) · [MIT](LICENSE)
 
-[![CI](https://github.com/karthik5366/Zero-Trust-Micro-Proxy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/karthik5366/Zero-Trust-Micro-Proxy/actions) · [Setup and recovery](docs/OPERATIONS.md) · [Deployment on EC2](deploy/CLOUD_DEPLOY.md) · [Test evidence](docs/review-3/RESULTS.md) · [MIT license](LICENSE)
+**A reporting service needs to read the Prometheus version. Should it also see runtime details?** ZetaShield lets an operator grant the first request and deny the second. The Go gateway authenticates each workload with mutual TLS, checks the HTTP method and path, and records the decision in a hash-linked audit log.
+
+## Review 3
+
+| Demonstration | Observed result |
+|---|---|
+| [Grant and withdraw access](docs/review-3/RESULTS.md#a-new-reporting-worker) | The gateway returned **403 → 200 → 403** for each of three unmodified applications. We tested NGINX, Prometheus and Docker Registry. |
+| [Measure local performance](docs/review-3/RESULTS.md#performance) | The gateway served **3,600 of 3,600** scheduled reads over three minutes at 20 requests per second. |
+| [Recover on AWS EC2](docs/review-3/EC2-restart-evidence.pdf) | A stop and start changed the public IP. The gateway refreshed its certificate automatically and the same three clients received **200, 403 and 200** again. |
 
 ![Live ZetaShield console showing service topology, system health and recorded decisions](docs/review-3/console.png)
 
 ## Try a real permission change
 
-A reporting worker needs a guide from NGINX, the Prometheus build version and a list of repositories in a private Docker Registry. It should have no access to Prometheus runtime information. The local lab gives that worker its own key and certificate. Each click sends an HTTPS request through the Go gateway and checks the returned content.
+The seven-container lab gives a reporting worker its own key and certificate. Each test sends a real HTTPS request through the gateway and checks the returned content.
 
 Use Python 3.10+, Docker with Linux containers and Compose v2 or later, and OpenSSL 3. On Windows, Git for Windows also supplies OpenSSL. The first build needs internet access. Run from the repository root. Use `python3` on systems where Python 3 has that name.
 
@@ -51,7 +59,7 @@ python scripts/review.py demo --offline --open
 
 The first command exercises six groups, then checks 22 more HTTP decisions, stale edits, the gateway key mount and restart behavior. The next two commands measure short bursts and three minutes of paced local traffic. See [measurements, limitations and machine-readable results](docs/review-3/RESULTS.md). Offline mode requires a successful prior build and locally cached images.
 
-In a separate [EC2 stop and start test](docs/review-3/RESULTS.md#ec2-recovery-after-an-ip-change), AWS assigned a new public IPv4 address. The gateway refreshed its certificate automatically. With the new address and the same client credentials, the laptop received the same two approvals and one denial.
+The [EC2 recovery test](docs/review-3/RESULTS.md#ec2-recovery-after-an-ip-change) used the four-service deployment. Its [redacted record](docs/review-3/Evidence/EC2-restart.json) includes the startup check, client responses and audit continuity across the restart.
 
 ## Run only the four services
 
@@ -69,11 +77,13 @@ Open the [local console](http://127.0.0.1:8444/). The gateway on `8443` requires
 | Issuance, proof of key ownership, renewal | [Micro-CA and enrollment](control-plane/README.md) |
 | Dashboard and live event feed | [Console guide](telemetry-dashboard/README.md) |
 | Private backend integration | [Compose](docker-compose.yml) and [lab services](review/compose.yaml) |
-| Repeatable demonstrations | [Operator guide](docs/OPERATIONS.md) and [scripts](scripts/) |
+| Repeatable demonstrations | [Access lab](review/README.md), [operator guide](docs/OPERATIONS.md) and [scripts](scripts/) |
 | Hosting and changing IP addresses | [EC2 deployment](deploy/CLOUD_DEPLOY.md) |
 
 ### Scope
 
 ZetaShield 2.4 is a single-host capstone prototype for small HTTP services. The host, Docker administrators, CA and operator are trusted. The system does not provide full mesh encryption, multi-host consensus, hardware attestation or unattended client renewal. Learning mode can forward requests that Enforce would deny. Use it only in an isolated lab.
 
-**Academic project** · Zero-Trust Micro-Segmentation Firewall Proxy, Group 39, VIT Bhopal University. [Historical material](docs/HISTORY.md) covers earlier deliverables and the preserved V2.3 release.
+**Academic project** · Zero-Trust Micro-Segmentation Firewall Proxy · Group 39 · VIT Bhopal University
+
+[Review 3 guide](docs/review-3/README.md) · [Version guide](docs/HISTORY.md) · [Earlier reports and figures](Historics/README.md)

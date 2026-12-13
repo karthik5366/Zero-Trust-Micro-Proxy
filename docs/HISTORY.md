@@ -1,13 +1,14 @@
 # Version guide
 
-Use the [README](../README.md), [operations guide](OPERATIONS.md) and [current results](review-3/RESULTS.md) for ZetaShield 2.4.
+Start with the **[Review 3 guide](review-3/README.md)**. For a live demonstration, use the [current checkout](../README.md#try-a-real-permission-change) and [operations guide](OPERATIONS.md).
 
-| Material | Purpose |
+| Version | What it contains |
 |---|---|
-| `ZTMSFP_Final_Report.docx` and `ZTMSFP_Final_Report.pdf` | Frozen Phase I academic submission. It describes the earlier design. |
-| `v2.3-enterprise` at `2271593` | Preserved baseline and historical operator evidence. |
-| Root-level preparation PDF, older DOCX dossiers, review-assets, report-images, Development_Plans and their report builders | Historical rehearsal material. Commands, credential examples, diagrams and performance figures may differ from the running release. Do not use old example secrets. |
-| `docs/review-3/` | Reproducible measurements, diagrams and real dashboard captures for 2.4. |
-| `review/` | Current private-network demonstration overlay and browser lab. |
+| Current branches `main` and `review-3/v2.4` | The [live lab](../review/compose.yaml) waits for Orders and Payments to listen before starting the gateway. The [evaluation](review-3/RESULTS.md) includes the later EC2 stop and start test. |
+| [Published V2.4.0](https://github.com/karthik5366/Zero-Trust-Micro-Proxy/releases/tag/v2.4.0) at `d0def6c` | The original release and technical handout. The [EC2 recovery addendum](review-3/EC2-restart-evidence.pdf) and the lab startup change came later. |
+| [V2.3 Enterprise](https://github.com/karthik5366/Zero-Trust-Micro-Proxy/tree/v2.3-enterprise) at `2271593` | Preserved baseline and [earlier preparation material](../Historics/v2.3/). |
+| [Phase I](../Historics/phase-1/) | The original academic submission in PDF and Word formats. |
+
+The [historical archive](../Historics/README.md) groups earlier figures, reports, utilities and document generators.
 
 The registered project title remains **Zero-Trust Micro-Segmentation Firewall Proxy**. ZetaShield is the software name. The earlier HTTP gateway, policy model, two Python services and cloud objective continue in this version. Policy impact analysis remains proposed work for the next review.

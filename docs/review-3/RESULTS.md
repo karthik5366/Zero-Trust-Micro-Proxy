@@ -1,5 +1,7 @@
 # ZetaShield 2.4 test results
 
+[Review 3 guide](README.md) · [Access decisions](#a-new-reporting-worker) · [Performance](#performance) · [EC2 recovery](#ec2-recovery-after-an-ip-change) · [Reproduce](#repeat-it)
+
 13 December 2026 · The lab and initial EC2 checks used service build `59abd27`. The lab tools and CI were extended at `3625646`. The [EC2 recovery test](#ec2-recovery-after-an-ip-change) used release `v2.4.0` at `d0def6c`. Each audit count describes the cumulative history at the time of that check.
 
 ## A new reporting worker
