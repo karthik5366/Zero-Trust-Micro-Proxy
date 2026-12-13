@@ -1,0 +1,164 @@
+{
+  "utc": "2026-12-13T04:23:21.474815+00:00",
+  "checks": [
+    {
+      "status": 403,
+      "workload": "summary-reader",
+      "path": "/docs/",
+      "ms": 9.14
+    },
+    {
+      "status": 403,
+      "workload": "summary-reader",
+      "path": "/api/v1/status/buildinfo",
+      "ms": 8.81
+    },
+    {
+      "status": 403,
+      "workload": "summary-reader",
+      "path": "/v2/_catalog?n=1",
+      "ms": 8.28
+    },
+    {
+      "status": 200,
+      "workload": "summary-reader",
+      "path": "/docs/",
+      "ms": 32.61
+    },
+    {
+      "status": 403,
+      "workload": "orders-service",
+      "path": "/docs/",
+      "ms": 23.11
+    },
+    {
+      "status": 200,
+      "workload": "summary-reader",
+      "path": "/api/v1/status/buildinfo",
+      "ms": 12.17
+    },
+    {
+      "status": 403,
+      "workload": "orders-service",
+      "path": "/api/v1/status/buildinfo",
+      "ms": 7.98
+    },
+    {
+      "status": 200,
+      "workload": "summary-reader",
+      "path": "/v2/_catalog?n=1",
+      "ms": 15.26
+    },
+    {
+      "status": 403,
+      "workload": "orders-service",
+      "path": "/v2/_catalog?n=1",
+      "ms": 25.85
+    },
+    {
+      "status": 403,
+      "workload": "summary-reader",
+      "path": "/api/v1/status/runtimeinfo",
+      "ms": 31.11
+    },
+    {
+      "status": 403,
+      "workload": "summary-reader",
+      "path": "/docs/",
+      "ms": 20.68
+    },
+    {
+      "status": 403,
+      "workload": "summary-reader",
+      "path": "/api/v1/status/buildinfo",
+      "ms": 30.96
+    },
+    {
+      "status": 403,
+      "workload": "summary-reader",
+      "path": "/v2/_catalog?n=1",
+      "ms": 8.61
+    },
+    {
+      "status": 200,
+      "workload": "frontend-service",
+      "path": "/orders/list?limit=10",
+      "ms": 9.22
+    },
+    {
+      "status": 200,
+      "workload": "frontend-service",
+      "path": "/payments/balance?currency=INR",
+      "ms": 8.75
+    },
+    {
+      "status": 403,
+      "workload": "orders-service",
+      "path": "/payments/balance?currency=INR",
+      "ms": 19.42
+    },
+    {
+      "status": 200,
+      "workload": "summary-reader",
+      "path": "/docs/",
+      "ms": 11.41
+    },
+    {
+      "status": 200,
+      "workload": "summary-reader",
+      "path": "/docs/",
+      "ms": 11.64
+    },
+    {
+      "status": 403,
+      "workload": "summary-reader",
+      "path": "/docs/",
+      "ms": 24.7
+    },
+    {
+      "status": 403,
+      "workload": "summary-reader",
+      "path": "/docs/",
+      "ms": 7.31
+    },
+    {
+      "status": 200,
+      "workload": "summary-reader",
+      "path": "/docs/",
+      "ms": 13.12
+    },
+    {
+      "status": 403,
+      "workload": "summary-reader",
+      "path": "/api/v1/status/buildinfo",
+      "ms": 7.68
+    }
+  ],
+  "services": 13,
+  "restart": true,
+  "stale_edit": 409,
+  "status": {
+    "access": "No reader rules",
+    "mode": "enforce",
+    "rules": 5,
+    "revision": "f2a4e275e920",
+    "revoked": false,
+    "ledger": {
+      "error_msg": "",
+      "intact": true,
+      "last_verified_at": "2026-12-13T04:23:21.095327802Z",
+      "latest_hash": "f8b6569152965066de9488393f29d39656c8928c201fd276df3eee3905a34174",
+      "verified_hash": "f8b6569152965066de9488393f29d39656c8928c201fd276df3eee3905a34174",
+      "verified_records": 10432,
+      "written_records": 10432
+    },
+    "paths": [
+      "/docs/",
+      "/api/v1/status/buildinfo",
+      "/v2/_catalog?n=1",
+      "/api/v1/status/runtimeinfo",
+      "/orders/list?limit=10",
+      "/payments/balance?currency=INR"
+    ]
+  }
+}

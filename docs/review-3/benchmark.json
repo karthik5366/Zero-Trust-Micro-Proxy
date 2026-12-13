@@ -1,0 +1,37 @@
+{
+  "at": "2026-12-13T04:12:24.386847+00:00",
+  "path": "/orders/list?limit=1",
+  "protocol": "HTTP/1.1 over verified mTLS, persistent connections, three warm-ups per client",
+  "runs": [
+    {
+      "clients": 1,
+      "attempted": 250,
+      "good": 250,
+      "elapsed_s": 0.3561,
+      "good_rps": 702.0,
+      "p50_ms": 1.385,
+      "p95_ms": 1.747,
+      "p99_ms": 1.977
+    },
+    {
+      "clients": 4,
+      "attempted": 1000,
+      "good": 1000,
+      "elapsed_s": 0.488,
+      "good_rps": 2049.0,
+      "p50_ms": 1.849,
+      "p95_ms": 2.684,
+      "p99_ms": 3.02
+    },
+    {
+      "clients": 8,
+      "attempted": 2000,
+      "good": 2000,
+      "elapsed_s": 0.7351,
+      "good_rps": 2720.8,
+      "p50_ms": 2.795,
+      "p95_ms": 4.229,
+      "p99_ms": 4.938
+    }
+  ]
+}

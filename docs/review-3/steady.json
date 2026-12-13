@@ -1,0 +1,45 @@
+{
+  "utc": "2026-12-13T04:19:57.583154+00:00",
+  "duration_s": 180,
+  "per_second": 20,
+  "path": "/orders/list?limit=1",
+  "protocol": "One persistent HTTP/1.1 connection over verified mTLS",
+  "windows": [
+    {
+      "minute": 1,
+      "good": 1200,
+      "failed": 0,
+      "skipped": 0,
+      "p50_ms": 2.438,
+      "p95_ms": 3.002,
+      "p99_ms": 3.499
+    },
+    {
+      "minute": 2,
+      "good": 1200,
+      "failed": 0,
+      "skipped": 0,
+      "p50_ms": 2.404,
+      "p95_ms": 2.879,
+      "p99_ms": 3.059
+    },
+    {
+      "minute": 3,
+      "good": 1200,
+      "failed": 0,
+      "skipped": 0,
+      "p50_ms": 2.389,
+      "p95_ms": 2.99,
+      "p99_ms": 4.09
+    }
+  ],
+  "counts": {
+    "dropped": 0,
+    "write_errors": 0,
+    "allow": 3600,
+    "deny": 0,
+    "error": 0
+  },
+  "verified": true,
+  "policy_unchanged": true
+}

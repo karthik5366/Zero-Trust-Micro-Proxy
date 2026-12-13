@@ -1,191 +1,77 @@
-# ZetaShield V2.3 Enterprise — Zero-Trust Micro-Segmentation Platform
+# ZetaShield
 
-[![CI](https://github.com/karthik5366/Zero-Trust-Micro-Proxy/actions/workflows/ci.yml/badge.svg)](https://github.com/karthik5366/Zero-Trust-Micro-Proxy/actions/workflows/ci.yml)
+**A Go gateway for controlling which HTTP operations a workload can use.** ZetaShield authenticates clients with mutual TLS, checks the workload identity, method and path against a policy, and forwards approved requests to a private service. The dashboard shows the decision and the state of the audit log.
 
-A pure-Go, zero-dependency **Layer-7 Zero-Trust micro-segmentation platform**. ZetaShield enforces mutual TLS (mTLS) with SPIFFE cryptographic identities, deny-by-default PBAC authorization, 4-bridge Linux kernel network segmentation, Hop-2 HMAC-SHA256 backend authentication, an automated **Micro-CA & Workload Attestation Server (`zeta-ca`)**, tamper-evident SHA-256 audit logging, and real-time Cyber-SOC governance.
+[![CI](https://github.com/karthik5366/Zero-Trust-Micro-Proxy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/karthik5366/Zero-Trust-Micro-Proxy/actions) · [Setup and recovery](docs/OPERATIONS.md) · [Deployment on EC2](deploy/CLOUD_DEPLOY.md) · [Test evidence](docs/review-3/RESULTS.md) · [MIT license](LICENSE)
 
----
+![Live ZetaShield console showing service topology, system health and recorded decisions](docs/review-3/console.png)
 
-## Core Enterprise Capabilities
+## Try a real permission change
 
-* **Automated Micro-CA & Workload Attestation (`zeta-ca` / Mini-SPIRE):** Pure-Go PKI server (`:8445`) isolates `ca-key.pem` so workload private keys never leave their host. Mints single-use bootstrap Join Tokens (`zs_join_...`) with atomic replay neutralization, enforces CSR Proof-of-Possession + SAN anti-spoofing, signs short-lived **24-hour X.509 SVIDs**, and blocks renewals of revoked identities (`403 Forbidden`).
-* **Strict Mutual TLS & SPIFFE SAN Extraction:** Intercepts unauthenticated or untrusted certificates via `GetConfigForClient` (`status 495 TLS_REJECT`) and binds requests to unforgeable X.509 URI SANs (`spiffe://zetashield.local/ns/default/sa/<service>`).
-* **Lock-Free Atomic Policy Snapshots:** Reads immutable configuration pointers (`sync/atomic.Pointer[GatewaySnapshot]`) with zero mutex contention across concurrent workers while hot-swapping policy updates atomically in microseconds.
-* **Multi-Bridge Kernel Network Isolation + Hop-2 HMAC Proof:** Separates public ingress, PKI attestation, and internal microservice domains across **4 isolated Docker networks** (`zeta-ingress-net`, `zeta-ca-net`, `zeta-orders-net`, `zeta-payments-net`) with **zero exposed backend ports**. Backends verify `X-ZetaShield-Signature` (HMAC-SHA256) and fail closed with `401 Unauthorized` on direct bypass attempts.
-* **Layer-7 Hardening & Token-Bucket Rate Limiting:** Rejects path traversal exploits (`..`, `\`, `%2e%2e`, `\x00`) at segment boundaries (`400 Bad Request`) and enforces per-identity thread-safe token buckets (`429 Too Many Requests`).
-* **Tamper-Evident SHA-256 Audit Ledger:** Non-blocking logger chains every decision into an unbroken Merkle-style SHA-256 hash chain persisted to `audit.log.jsonl` (resuming seamlessly across restarts), verifiable via `/app/verifyaudit`.
-* **Interactive Cyber-SOC Console, Policy Studio & PKI Studio (`:8444`):** Loopback-isolated SOC web console featuring an animated SVG Cyber-Mesh topology, live SSE cryptographic ledger with forensic block modal, 1-Click RAM Kill-Switch, Learning Mode **1-Click Rule Promotion** (`POST /api/v1/policy/approve`), **Live `policy.yaml` Editor** (`POST /api/v1/policy`), and **🔐 PKI & Attestation Studio** (`/api/v1/ca/*`).
-* **1-Command 6-Pillar Master Verifier:** `make verify-all` (`scripts/verify_enterprise.py`) mathematically proves mTLS/PBAC, 3-layer isolation + Hop-2 HMAC, Micro-CA anti-replay attestation, Control Plane Auth + Kill-Switch, Learning Mode discovery, and SHA-256 hash-chain integrity in one command.
+A reporting worker needs a guide from NGINX, the Prometheus build version and a list of repositories in a private Docker Registry. It should have no access to Prometheus runtime information. The local lab gives that worker its own key and certificate. Each click sends an HTTPS request through the Go gateway and checks the returned content.
 
----
+Use Python 3.10+, Docker with Linux containers and Compose v2 or later, and OpenSSL 3. On Windows, Git for Windows also supplies OpenSSL. The first build needs internet access. Run from the repository root. Use `python3` on systems where Python 3 has that name.
 
-## Architecture (V2.3 4-Container Isolated Mesh)
-
-```text
-  WORKLOADS / ADVERSARIES                 ZETASHIELD ENTERPRISE PLATFORM               ISOLATED BACKEND BRIDGES
-                                       ┌────────────────────────────────────┐
-  frontend-service ──mTLS──┐           │  zeta-gateway (:8443 Data Plane)   │             ┌──▶ orders-api   :9091
-  orders-service   ──mTLS──┼──────────▶│  • GetConfigForClient mTLS/SPIFFE  │─[orders-net]┤    (HMAC Verified)
-  enrolled SVID    ──mTLS──┘           │  • Lock-Free Atomic Policy + Rate  │             │    (No Host Ports)
-  attacker (no/forged cert)──✗ 495 ───▶│  • Hop-2 HMAC-SHA256 Signer       │─[pay-net]───┼──▶ payments-api :9092
-                                       ├────────────────────────────────────┤             │    (HMAC Verified)
-  SOC Browser / CLI / Tunnel           │  Gateway Control (:8444 Loopback)  │             └──▶ dead-host    :9099
-  http://127.0.0.1:8444 ──────────────▶│  • Policy Studio + 1-Click Revoke  │                  (503 Fail-Closed)
-                                       │  • /api/v1/ca/* Proxy + SSE Ledger │
-                                       └──────────────────┬─────────────────┘
-                                                          │ zeta-ca-net
-                                                          ▼
-  enroll.py (Local Key + CSR + Token)  ┌────────────────────────────────────┐
-  http://127.0.0.1:8445 ──────────────▶│  zeta-ca (:8445 Micro-CA Server)   │
-                                       │  • Isolated Root CA Key (ca-key)   │
-                                       │  • Atomic Burn Join Tokens (24h)   │
-                                       └────────────────────────────────────┘
+```powershell
+git clone https://github.com/karthik5366/Zero-Trust-Micro-Proxy.git
+cd Zero-Trust-Micro-Proxy
+python scripts/review.py demo --open
 ```
 
----
+1. In the [access lab](http://127.0.0.1:18446/), keep `summary-reader` and **NGINX** selected. Click **Send verified GET**. Expect **403** even with a valid certificate.
+2. Click **Grant reads**. Retry the same operation. Expect **200**. Try Prometheus build information and the Registry catalog.
+3. Select Prometheus runtime information. Expect **403**. Change only the identity to `orders-service` and try the NGINX guide. Expect **403**.
+4. Return to `summary-reader`. Click **Revoke identity** and retry the guide. Expect **403**. **Restore identity** reinstates the existing grant. **Withdraw** removes the grant itself.
+5. Select **Verify ledger**. Open the [console](http://127.0.0.1:28444/?lab=1&caPort=28445) to inspect policies, identities, recent decisions and audit health.
 
-## Performance Benchmarks
+Press Ctrl+C in the terminal, then run `python scripts/review.py down`. This stops the seven lab containers and retains local data. Each `demo` start resets the **lab** policy and enrolls a new reader. It leaves the four-service installation alone.
 
-Measured locally using [cmd/loadtest/main.go](data-plane-proxy/cmd/loadtest/main.go) comparing direct HTTP calls against full Zero-Trust mTLS enforcement (mTLS + SPIFFE SAN extraction + atomic PBAC + token-bucket + Hop-2 HMAC signing + SHA-256 audit queuing).
+![The access lab after real requests to the gateway](docs/review-3/lab.png)
 
-### 1. Concurrent Stress Benchmark (50 Workers, 2,000 Requests)
+## What sits in the request path?
 
-```bash
-cd data-plane-proxy && ZS_DEFAULT_RATE_LIMIT=50000 ZS_DEFAULT_BURST=10000 go run ./cmd/loadtest -n 2000 -c 50
+![Client to Go gateway over mTLS, gateway to one private service over HTTP, with a separate certificate and management path](docs/review-3/architecture.png)
+
+The four-service deployment runs a gateway, certificate authority (CA), Orders and Payments. For each request, authorization and routing use the same policy snapshot. A failed policy write leaves the previous policy active. Restart restores the committed policy and emergency revocations, and always enters Enforce mode.
+
+The lab adds NGINX, Prometheus and Registry on separate Docker networks. These applications run without source changes. Only the two bundled Python APIs check the gateway's additional HMAC over method, request target and identity. The second hop is private HTTP. Keep the backends off public and shared client networks.
+
+The gateway batches audit events, flushes and syncs the file, then publishes those records to subscribers. A SHA-256 chain can detect inconsistent records in the file. It cannot independently prove completeness or defeat an administrator who can rewrite the entire file. The dashboard separates written and verified counts and reports dropped events and storage errors.
+
+## Reproduce the evaluation
+
+Run these serially with the interactive lab closed. The verification suite changes the disposable policy and restarts the two control services. It finishes in Enforce mode.
+
+```powershell
+python scripts/review.py verify
+python scripts/benchmark.py
+python scripts/steady.py
+python scripts/review.py demo --offline --open
 ```
 
-| Mode | Workers | Requests | 200 OK Rate | Errors / 429 | Throughput (RPS) | P50 | P95 | P99 |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Direct to Backend** | 50 | 2,000 | 100.00% | 0 | **7,518.3 RPS** | 3.74ms | 10.05ms | 121.17ms |
-| **Through ZetaShield** | 50 | 2,000 | **100.00%** | **0** | **4,625.1 RPS** | 5.65ms | 32.55ms | 133.21ms |
+The first command exercises six groups, then checks 22 more HTTP decisions, stale edits, the gateway key mount and restart behavior. The next two commands measure short bursts and three minutes of paced local traffic. See [measurements, limitations and machine-readable results](docs/review-3/RESULTS.md). Offline mode requires a successful prior build and locally cached images.
 
-> **Concurrent Result:** **4,625.1 requests/sec** sustained with **0% error rate**, **0 data races**, and only **~1.915ms** median enforcement overhead under 50 concurrent workers.
+## Run only the four services
 
-### 2. Sequential Baseline Enforcement Overhead (500 Requests)
-
-| Mode | Mean Latency | Median (P50) | Median Enforcement Overhead |
-| :--- | :---: | :---: | :--- |
-| **Direct to Backend** | 0.58ms | 0.58ms | — |
-| **Through ZetaShield (V2.3)** | ~1.06ms | ~1.06ms | **`~0.478ms`** *(20% faster than V1.0 `~0.60ms`)* |
-
----
-
-## Project Structure
-
-```text
-Zero-Trust-Micro-Proxy/
-├── .github/workflows/ci.yml       # Race-checked CI across data-plane-proxy & control-plane/ca-server
-├── .env.example                   # Production secret & Cloud SAN configuration template
-├── Makefile                       # Operator shortcuts (make certs, race, up, verify-all, bench)
-├── certs/                         # OpenSSL Root CA & baseline PKI scripts
-├── control-plane/
-│   ├── ca-server/                 # Pure-Go Micro-CA & Workload Attestation Server (:8445)
-│   │   ├── ca.go, main.go         # Single-use Join Tokens, CSR anti-spoofing, 24h SVID signing
-│   │   ├── ca_test.go             # Adversarial PKI & 10-goroutine replay race tests
-│   │   └── go.mod                 # Zero external dependencies
-│   ├── enroll.py                  # Zero-key-transfer local CSR enrollment client
-│   ├── zetashield_ctl.py          # Control Plane & PKI CLI (mint-token, policy-push, revoke, mode)
-│   └── README.md                  # Control Plane & Micro-CA API documentation
-├── data-plane-proxy/
-│   ├── main.go                    # mTLS gateway, TLS interceptor, dynamic cert hot-reload
-│   ├── policy.go                  # Lock-free atomic snapshot engine & in-place policy persistence
-│   ├── control.go                 # Authenticated :8444 APIs (/policy, /approve, /ca/*, /revoke, SSE)
-│   ├── audit.go                   # Non-blocking SHA-256 hash-chain audit logger & recovery
-│   ├── proxy.go                   # Pre-warmed reverse proxies + Hop-2 HMAC-SHA256 signer
-│   ├── ratelimit.go               # Per-identity & TLS handshake token-bucket limiters
-│   ├── policy_test.go             # Self-contained race-checked Data & Control Plane unit tests
-│   └── cmd/
-│       ├── loadtest/main.go       # Concurrent mTLS stress harness (-n, -c flags)
-│       └── verifyaudit/main.go    # Standalone SHA-256 ledger integrity verifier CLI
-├── deploy/
-│   ├── vps_setup.sh               # 1-command Linux Cloud VPS bootstrapper (AWS/DO/Azure/Hetzner)
-│   ├── CLOUD_DEPLOY.md            # Production Cloud VPS runbook & SSH tunneling guide
-│   └── policy.docker.yaml         # Declarative Docker mesh rules (:rw mounted)
-├── mock-apps/
-│   ├── orders_api.py              # ThreadingHTTPServer Orders backend (:9091, Hop-2 HMAC verified)
-│   ├── payments_api.py            # ThreadingHTTPServer Payments backend (:9092, Hop-2 HMAC verified)
-│   ├── client.py                  # 7-Test adversarial verification suite
-│   └── redteam_sim.py             # Continuous multi-vector red-team traffic simulator
-├── scripts/
-│   └── verify_enterprise.py       # 1-Command 6-Pillar Enterprise Security Verifier
-├── telemetry-dashboard/
-│   └── index.html                 # Cyber-SOC Console, Policy Studio & PKI Attestation Studio
-├── Dockerfile.ca                  # Multi-stage alpine build for zeta-ca
-├── Dockerfile.gateway             # Multi-stage alpine build for zeta-gateway
-├── Dockerfile.backend             # Python microservice image
-└── docker-compose.yml             # 4-container / 4-bridge Zero-Trust orchestration
+```powershell
+python scripts/setup.py
+docker compose up --build -d
+docker compose ps
 ```
 
----
+Open the [local console](http://127.0.0.1:8444/). The gateway on `8443` requires a client certificate. The CA and dashboard bind to loopback. The setup script creates private values in `.env` and credentials in `certs/`. Keep them private. The lab uses a separate `.review/` directory. Read [operations](docs/OPERATIONS.md) before upgrading an existing deployment.
 
-## Quick Start
+| Area | Where to look |
+|---|---|
+| Request handling, access state, auditing | [Go gateway](data-plane-proxy/) |
+| Issuance, proof of key ownership, renewal | [Micro-CA and enrollment](control-plane/README.md) |
+| Dashboard and live event feed | [Console guide](telemetry-dashboard/README.md) |
+| Private backend integration | [Compose](docker-compose.yml) and [lab services](review/compose.yaml) |
+| Repeatable demonstrations | [Operator guide](docs/OPERATIONS.md) and [scripts](scripts/) |
+| Hosting and changing IP addresses | [EC2 deployment](deploy/CLOUD_DEPLOY.md) |
 
-### 1. Issue Baseline PKI & Launch the 4-Container Mesh
-```bash
-# Generate Root CA + baseline certs (one-time bootstrap)
-make certs
+### Scope
 
-# Build and start zeta-gateway, zeta-ca, zeta-orders, and zeta-payments
-make up
-```
+ZetaShield 2.4 is a single-host capstone prototype for small HTTP services. The host, Docker administrators, CA and operator are trusted. The system does not provide full mesh encryption, multi-host consensus, hardware attestation or unattended client renewal. Learning mode can forward requests that Enforce would deny. Use it only in an isolated lab.
 
-### 2. Run the 1-Command 6-Pillar Enterprise Audit
-Verify mTLS/PBAC, 3-layer isolation + Hop-2 HMAC, Micro-CA token enrollment & replay rejection, Control Plane Auth + Kill-Switch, Learning Mode auto-discovery, and SHA-256 ledger integrity in a single pass:
-```bash
-make verify-all
-# or directly: python scripts/verify_enterprise.py
-```
-
-### 3. Open Cyber-SOC Console, Policy Studio & PKI Attestation Studio
-Visit **[http://localhost:8444/](http://localhost:8444/)** in your browser:
-* **Policy Studio (`🔍 Policies & Discovery`):** Promote Learning Mode flows in 1 click or edit/hot-deploy `policy.yaml` directly.
-* **PKI & Attestation (`🔐 PKI & Attestation`):** Mint single-use Join Tokens and monitor live issued 24h SPIFFE SVIDs.
-* **CLI Fleet Governance & Zero-Key-Transfer Enrollment:**
-  ```bash
-  python control-plane/zetashield_ctl.py mint-token billing-service --ttl-hours 24
-  python control-plane/enroll.py --token zs_join_<token> --out ./certs --name billing-service
-  python control-plane/zetashield_ctl.py issued-certs
-  python control-plane/zetashield_ctl.py revoke frontend-service
-  ```
-
-### 4. Deploy to a Cloud VPS (AWS EC2 / DigitalOcean / Azure / Hetzner)
-See **[deploy/CLOUD_DEPLOY.md](deploy/CLOUD_DEPLOY.md)** for the full production runbook, or run on a fresh Linux server:
-```bash
-bash deploy/vps_setup.sh --configure-ufw
-```
-
----
-
-## Automated Testing & CI (Race-Detector Verified)
-
-GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `go vet ./...`, `go build ./...`, and `go test -v -race -count=1 ./...` on **both** pure-Go modules on every push and PR:
-
-* **`data-plane-proxy/`:** Policy/routing matching, L7 traversal guards, token-bucket rate limiting, SHA-256 tamper detection, Admin-Token auth, live policy push & 1-click promotion, CA passthrough, and self-contained ephemeral X.509 bundle reloads.
-* **`control-plane/ca-server/`:** Valid 24h SVID issuance + Root CA chaining, **10-goroutine concurrent token replay protection** (`1 OK`, `9 x 401`), **CSR SAN spoofing neutralization**, expired/unauthenticated token rejection, and **revocation-blocked renewal** (`403 Forbidden`).
-
-Run all checks locally via:
-```bash
-make vet && make build && make race
-```
-
----
-
-## Design Evolution
-
-| Version | Architecture | Milestone |
-| :--- | :--- | :--- |
-| **V0.1** | 4-Hop Sidecar Mesh | Initial prototype; higher cross-hop latency. |
-| **V1.0** | Consolidated 2-Hop Gateway | Cut median overhead to `~0.60ms`, strict mTLS & SPIFFE SANs. |
-| **V2.0** | Containerized Mesh | Docker Compose orchestration & policy hot-reload. |
-| **V2.1** | Enterprise Hardened Engine | 3-Bridge kernel containment, Hop-2 HMAC, lock-free atomic snapshots, SHA-256 ledger, `:8444` Control Plane & Kill-Switch. |
-| **V2.2** | Cyber-SOC & Cloud VPS Kit | Interactive Policy Studio (`POST /policy`, `/approve`), `4,625 RPS` concurrent stress harness, `vps_setup.sh`. |
-| **V2.3** | **Automated Micro-CA & Enterprise Verifier** | **Pure-Go `zeta-ca` (Mini-SPIRE), single-use Join Tokens, `enroll.py` local keygen, Cyber-SOC PKI Studio, 6-pillar `verify_enterprise.py`.** |
-
----
-
-## Academic Context
-
-* **Course:** B.Tech Capstone Project (Phase I & Phase II) — VIT Bhopal University (SCSE)
-* **Group:** 39
-* **Supervisor:** Dr. Sajjad Ahmed
-* **Team:** Karthik P.H.S.R (Lead), Sahil S. Thakkar, Shaivyaa Sharma, Subeer Srivastava, Sameep Upadhyay
+**Academic project** · Zero-Trust Micro-Segmentation Firewall Proxy, Group 39, VIT Bhopal University. [Historical material](docs/HISTORY.md) covers earlier deliverables and the preserved V2.3 release.

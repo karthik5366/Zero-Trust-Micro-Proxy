@@ -1,66 +1,21 @@
-# ZetaShield control plane
+# Issue and renew a workload identity
 
-The gateway checks each application request against the active access rules. The separate Go Micro-CA handles enrollment and renewal outside that path. A client certificate identifies a workload. Its caller still needs an applicable method and path grant.
+The Go [Micro-CA](ca-server/) issues short-lived X.509 certificates for a service named by the operator. It binds the URI `spiffe://zetashield.local/ns/default/sa/<service>` to the public key in a verified certificate signing request. This is a project-specific identity scheme. It does not provide platform attestation or a SPIRE deployment.
 
-## Operate the local demo
-
-Start the project following the top-level README. These commands assume the project root as the working directory, Python 3.10+ and OpenSSL 3 (Git for Windows includes it). Keep the management API on loopback or inside a trusted tunnel. Use a private terminal when minting a token.
-
-```powershell
-python control-plane/zetashield_ctl.py status
-python control-plane/zetashield_ctl.py mint-token billing-service --ttl-hours 24
-python control-plane/enroll.py --token - --ca-url http://127.0.0.1:8445 --name billing-service --out ./workloads/billing-v1 --trust-ca ./certs/ca.pem
-python control-plane/zetashield_ctl.py issued-certs
-```
-
-At the hidden prompt paste the one-time token. The enrollment client generates a fresh local RSA key and sends its signed certificate request. The CA derives the certificate identity from the token and ignores identity or SAN claims in the request. The client verifies the returned key pair, chain, validity, expected URI and pinned root before publishing. The files are `billing-service.pem`, `billing-service-key.pem` and `ca.pem`. Never share the private key or the admin token.
-
-The CA URL defaults to `ZS_CA_URL` or the loopback endpoint on port 8445. Specify the actual forwarded port for a remote CA, such as `--ca-url http://127.0.0.1:18445`. Use the corresponding remote public trust root. Without an independent pin or an existing output root, first enrollment relies on the trusted local connection. Plain HTTP is accepted only on loopback. Use a trusted HTTPS endpoint or a local SSH forward for remote management.
-
-## Renew an existing workload
-
-Before expiry, choose a new directory on the same workstation.
+1. Prepare the [local stack](../docs/OPERATIONS.md). In the console's certificate view, authenticate privately with the matching admin token. Create a single-use join token for `report-reader`. Keep the token private.
+2. Run the enrollment command from the repository root. The hidden prompt keeps the token out of command history. Substitute the explicitly trusted root and matching local or forwarded CA address for your deployment.
 
 ```powershell
-python control-plane/enroll.py --renew --name billing-service --out ./workloads/billing-v1 --destination ./workloads/billing-v2 --ca-url http://127.0.0.1:8445
+python control-plane/enroll.py --ca-url http://127.0.0.1:8445 --token - --name report-reader --trust-ca certs/ca.pem --out .review/clients/reader-v1
 ```
 
-The client signs a request with the existing key, proves possession of the replacement key through its CSR and pins the current CA. The server validates the current leaf and queries the gateway's authenticated revocation list. A missing or invalid proof returns 401, a revoked identity returns 403, an already committed request returns 409 and an unavailable or invalid revocation response returns 503. The server issues a new serial with the same service URI. It caps the validity interval at the root expiry.
-
-Point the workload at the verified replacement and reload it. Check an authorized request before retiring the old directory. The old credential remains valid until expiry unless its identity is revoked. Identity revocation applies to **both** versions. No unattended scheduler or automatic application reload is included. Use a fresh, authorized join after expiry.
-
-A fresh directory is published via rename after validation. Existing enrollment directories may accept additional names on filesystems supporting hard links. Writes refuse to replace any current key, certificate or trust root. Prefer fresh directories for each credential so a power loss cannot leave a partial new pair in a shared directory. The legacy in-place `rotate-cert` command has been retired.
-
-## Server configuration and persistence
-
-- The CA requires the same nonempty `ZS_ADMIN_TOKEN` as the gateway. Keep this private. The CLI reads local defaults from the project's generated environment file. Explicitly set `ZS_CONTROL_URL`, `ZS_CA_URL` and `ZS_ADMIN_TOKEN` for forwarded addresses.
-- The native CA binds to `127.0.0.1:8445` by default. Compose maps the CA and control ports to host loopback. Its `ZS_GATEWAY_CONTROL_URL` points to the gateway inside Docker. The CA checks `GET /api/v1/revocations` with an admin header and a two-second timeout.
-- The CA reads `ZS_CA_CERT_PATH` and `ZS_CA_KEY_PATH`. Only the CA container needs the signing key. Protect host access to that directory.
-- Keep `ZS_CA_STATE_DIR` on persistent writable storage for one CA process. Its default is `.ca-state` beside the signing key. Issuance metadata and renewal request digests are stored in a root-specific JSON file. The CA replaces this file on each issuance and reloads it on restart. Preserve the directory with the root during recovery. Malformed records stop startup. Deleting the file loses history and replay tracking.
-- Pending joins stay in memory. They expire after five minutes, disappear on restart, and are consumed before the CA parses a submitted CSR. Mint a fresh token after a failed exchange. The registry covers certificates signed by this CA service since persistent storage was enabled. It excludes certificates generated by the separate local bootstrap scripts.
-- This is a small single-instance implementation. Issuance rewrites the metadata file. There is no multi-writer coordination, high availability, hardware-backed signing or independent process attestation.
-
-## Control operations
-
-Run `python control-plane/zetashield_ctl.py` with one of the following commands.
-
-| Command | Action |
-|---|---|
-| `status` | Inspect mode, revocations, routes and last audit verification. |
-| `verify` | Request a fresh full-file verification and report the verified index and hash. |
-| `policy-get` | Print the currently active YAML. |
-| `policy-push FILE` | Validate and publish a configuration. |
-| `revoke SERVICE` and `unrevoke SERVICE` | Change the persistent emergency revocation set. Removing a revocation does not grant access. |
-| `mode learning`, `discover`, `mode enforce` | Explore proposed rules on a disposable deployment. Learning can forward requests denied by policy. |
-| `approve ID PREFIX METHODS` | Promote a rule with a comma-separated method list. |
-| `mint-token SERVICE` and `issued-certs` | Issue a one-time join and inspect issuance history. |
-
-## Run the regression checks
+3. The CLI creates the private key on the client, checks the issuer, validates the certificate and key, then publishes the pair. Existing names are protected. A valid identity still needs a gateway rule.
+4. Renew before expiry, while the old key and certificate are available. Use a fresh destination.
 
 ```powershell
-cd control-plane/ca-server
-go vet ./...
-go test -race -count=1 -v ./...
+python control-plane/enroll.py --ca-url http://127.0.0.1:8445 --renew --name report-reader --out .review/clients/reader-v1 --destination .review/clients/reader-v2
 ```
 
-Tests create disposable roots, certificates, local Go HTTP servers and temporary files. The Python client integration test requires Python and OpenSSL. It covers real bootstrap and renewal requests, refusal to overwrite, and an offline CA. Server tests cover restart, unavailable storage, token reuse, proof verification, malformed gateway responses and revocation.
+Test the replacement with your client before switching it over. Renewal requires proof of the existing private key, a new CSR and a valid, unrevoked identity. An earlier certificate is not automatically disabled by renewing. Emergency revocation applies to the workload identity. Issuance metadata and renewal replay identifiers persist in the CA volume. Pending join tokens are held in memory and must be reissued after a restart.
+
+For the seven-service lab, use port 28445 and `.review/certs/ca.pem`. For EC2, use the [SSH tunnel](../deploy/CLOUD_DEPLOY.md) and the independently trusted cloud root. Never expose the HTTP CA publicly. The default token window and leaf validity are different. Check the actual issued expiry. Plan renewal explicitly.

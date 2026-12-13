@@ -1,0 +1,20 @@
+13 December 2026 | EC2 service revision 59abd27 | public IP redacted
+
+PASS  TLSv1.3  frontend-service   GET /orders/list?limit=1             200  32.0 ms after handshake
+PASS  TLSv1.3  orders-service     GET /payments/balance                403  22.7 ms after handshake
+PASS  TLSv1.3  payments-service   GET /payments/balance?currency=INR   200  36.5 ms after handshake
+CA and IP verified for [current IPv4]. Gateway certificate expires Mar 13 04:17:05 2027 GMT.
+
+Refresh service and host checks
+enabled
+Result=success
+ExecMainStatus=0
+ZetaShield Cryptographic Ledger Verifier
+Auditing file: /app/logs/audit.log.jsonl
+
+✅ [OK] Verified 3864 tamper-evident audit records.
+   Latest block index: #3864
+   Latest block hash:  8c20707e13348b19d2da1b36dc4b2bcff41068193607caa90ba2ccef5923e1ac
+   SHA-256 chain verified for all records present in this file.
+On-host mTLS OK, public SAN [current IPv4], Enforce, CA healthy, Orders HTTP 200.
+Verify a separate public mTLS request from the presentation laptop.

@@ -1,13 +1,7 @@
-# ZetaShield V2.3 PKI & Certificate Infrastructure (`certs/`)
+# Credentials stay local
 
-This directory holds generated Root CA (`ca.pem`, `ca-key.pem`) and X.509 SPIFFE SVID leaf certificates at runtime. Generated `*.pem`, `*.csr`, `*.srl`, and `san.cnf` files are intentionally gitignored so private keys are never committed.
+From the repository root, run `python scripts/setup.py` for the default stack. The isolated lab uses `.review/certs` automatically. Generated certificates, private keys, serials and local environment files stay outside Git and the Docker build context.
 
-## Two Supported Certificate Workflows
+The CA mounts only `ca.pem` and `ca-key.pem`. The gateway mounts the projected `gateway/` directory read-only and sees only the public trust root, `proxy.pem` and `proxy-key.pem`. Bootstrapped service credentials belong to clients. The untrusted test fixture exists solely for local verification.
 
-1. **Automated Pure-Go Micro-CA (`zeta-ca` on `:8445` — V2.3 Recommended):**
-   - Keeps `ca-key.pem` isolated inside the `zeta-ca` container.
-   - Operators mint single-use 5-minute bootstrap Join Tokens (`zs_join_...`) via CLI (`python control-plane/zetashield_ctl.py mint-token <service>`) or the Cyber-SOC **PKI & Attestation** modal.
-   - Workloads generate private keys locally (`python control-plane/enroll.py --token zs_join_... --out ./certs --name <service>`) and transmit only the PKCS#10 CSR—private keys never traverse the network.
-2. **Offline OpenSSL Bootstrap (`make certs`):**
-   - `generate_ca.sh`: Generates the 4096-bit RSA `ZetaShield Root CA` (`ca.pem`).
-   - `issue_cert.sh <service> [days]`: Issues SPIFFE URI SAN certificates (`spiffe://zetashield.local/ns/default/sa/<service>`) plus `ZS_EXTRA_SANS` (`IP:`/`DNS:`) for `proxy.pem`.
+Keep backups of pairs together. Bootstrap refuses incomplete or mismatched material. The old shell generators are historical utilities and can replace existing credentials. Use [the enrollment and renewal guide](../control-plane/README.md) and [cloud deployment guide](../deploy/CLOUD_DEPLOY.md) for current workflows.
