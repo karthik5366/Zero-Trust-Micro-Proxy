@@ -1,6 +1,6 @@
-# What the December 13 test showed
+# ZetaShield 2.4 test results
 
-ZetaShield 2.4 · 13 December 2026 · service build `59abd27`. The lab tools and CI were extended at `3625646`. Results describe the recorded sessions. Subsequent traffic changes the live counters.
+13 December 2026 · The lab and initial EC2 checks used service build `59abd27`. The lab tools and CI were extended at `3625646`. The [EC2 recovery test](#ec2-recovery-after-an-ip-change) used release `v2.4.0` at `d0def6c`. Each audit count describes the cumulative history at the time of that check.
 
 ## A new reporting worker
 
@@ -47,7 +47,7 @@ One persistent connection scheduled 20 reads per second for 180 seconds. A reque
 | 2 | 1,200 / 1,200 | 2.404 | 2.879 | 3.059 |
 | 3 | 1,200 / 1,200 | 2.389 | 2.990 | 4.090 |
 
-## Separate EC2 deployment
+## Initial EC2 deployment check
 
 Four containers ran in Enforce with five base rules. A Windows client validated the cloud CA, current IPv4 and server certificate. Each public request negotiated TLS 1.3 using its own client credential. The client checked the service identity in successful responses.
 
@@ -57,7 +57,27 @@ Four containers ran in Enforce with five base rules. A Windows client validated 
 | orders-service | `/payments/balance` | 403 | 22.7 ms |
 | payments-service | `/payments/balance?currency=INR` | 200 | 36.5 ms |
 
-The CLI verified **3,864** cumulative records, including V2.3 history. The current-address refresh service ran successfully using IMDSv2 and was enabled for boot. This test did not include a subsequent EC2 stop and start. Three requests show reachable, authenticated behavior at a point in time. They provide no availability guarantee. Earlier V2.3 WAN trials saw intermittent timeouts. [Redacted transcript](cloud.txt)
+The CLI verified **3,864** records, including V2.3 history. The address refresh service passed its initial check and was enabled for future boots. [Initial check transcript](cloud.txt)
+
+## EC2 recovery after an IP change
+
+We stopped and started the same EC2 instance running [v2.4.0](https://github.com/karthik5366/Zero-Trust-Micro-Proxy/releases/tag/v2.4.0). AWS assigned a different public IPv4 address. All four containers started automatically. The [startup service](../../deploy/CLOUD_DEPLOY.md#refresh-when-ec2-starts) read the new address from EC2 metadata using IMDSv2 and refreshed the gateway certificate without operator intervention. The CA, gateway public key and three client certificates stayed the same.
+
+The **on-host check passed 15.6 seconds after Linux boot**. About five minutes later, the [public check](../../scripts/cloud_check.py) on the laptop verified the server certificate against the trusted CA and the new IP address. The laptop repeated the three requests over TLS 1.3 with mutual authentication. We also matched the certificate fingerprint from the public endpoint to the replacement on disk.
+
+| Client identity | GET target | Before shutdown | After startup |
+|---|---|---:|---:|
+| `frontend-service` | `/orders/list?limit=1` | 200 | 200 |
+| `orders-service` | `/payments/balance` | 403 | 403 |
+| `payments-service` | `/payments/balance?currency=INR` | 200 | 200 |
+
+The 403 was expected. Orders still lacked permission to read the balance. The gateway stayed in Enforce mode with five rules at revision `3d89216e6222`. The emergency block list was empty in both cloud checks. The local lab tested persistence of an active block.
+
+The verifier accepted **3,871 records before shutdown and 3,881 after startup**. Record 3,871 retained its hash and record 3,872 linked to it. The ten additions were one certificate reload, one startup read, three public HTTP decisions and five interrupted TLS handshakes. The handshakes ended before HTTP and their cause remains uncertain. The gateway reported zero audit drops or write errors.
+
+All **17 checks passed** in this single recovery trial. We did not measure total downtime or the earliest time a public client could reconnect. Earlier V2.3 wide-area trials saw intermittent timeouts.
+
+[One-page recovery summary (PDF)](EC2-restart-evidence.pdf) · [Redacted checks, certificate fingerprints, audit links and client results (JSON)](Evidence/EC2-restart.json)
 
 ## Repeat it
 

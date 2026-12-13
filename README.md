@@ -51,6 +51,8 @@ python scripts/review.py demo --offline --open
 
 The first command exercises six groups, then checks 22 more HTTP decisions, stale edits, the gateway key mount and restart behavior. The next two commands measure short bursts and three minutes of paced local traffic. See [measurements, limitations and machine-readable results](docs/review-3/RESULTS.md). Offline mode requires a successful prior build and locally cached images.
 
+In a separate [EC2 stop and start test](docs/review-3/RESULTS.md#ec2-recovery-after-an-ip-change), AWS assigned a new public IPv4 address. The gateway refreshed its certificate automatically. With the new address and the same client credentials, the laptop received the same two approvals and one denial.
+
 ## Run only the four services
 
 ```powershell

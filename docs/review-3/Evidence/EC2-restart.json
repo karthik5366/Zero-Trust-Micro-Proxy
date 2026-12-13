@@ -1,0 +1,153 @@
+{
+  "experiment": "EC2 stop and start with a different public IPv4",
+  "date_utc": "2026-12-13",
+  "commit": "d0def6ca66b787c66dd0702ef3fdec56db3e726a",
+  "version": "2.4.0",
+  "checks": {
+    "New OS boot and new IPv4": "PASS",
+    "Unchanged service code": "PASS",
+    "One successful automatic refresh": "PASS",
+    "Four automatically started services": "PASS",
+    "Cloud URL, SAN and gateway mount updated": "PASS",
+    "Public listener serves the new gateway certificate": "PASS",
+    "Gateway public key, client certificates and CA retained": "PASS",
+    "Policy revision and Enforce retained": "PASS",
+    "No audit drops or write errors observed": "PASS",
+    "before full independent verification": "PASS",
+    "before public decisions": "PASS",
+    "after full independent verification": "PASS",
+    "after public decisions": "PASS",
+    "Old ledger anchor and first link match": "PASS",
+    "All additional records accounted for": "PASS",
+    "Actual post-boot decisions reference original revision": "PASS",
+    "Reload and five aborted handshakes accounted for": "PASS"
+  },
+  "elapsed_since_kernel_boot_s": 15.642314,
+  "os_boot_utc": "2026-12-13 05:01:34",
+  "service": [
+    "UnitFileState=enabled",
+    "Result=success",
+    "NRestarts=0",
+    "ExecMainStartTimestamp=Sun 2026-12-13 05:01:47 UTC",
+    "ExecMainExitTimestamp=Sun 2026-12-13 05:01:49 UTC",
+    "ExecMainStatus=0"
+  ],
+  "rules": 5,
+  "revision": "3d89216e6222",
+  "emergency_blocks_tested_on_cloud": false,
+  "record_counts": [
+    3871,
+    3881
+  ],
+  "previous_tip": "7331eced3be612d7f073c611b571b8e6e9e1a87baa3f53143394b0ffa55175ea",
+  "previous_tip_rechecked": "7331eced3be612d7f073c611b571b8e6e9e1a87baa3f53143394b0ffa55175ea",
+  "first_next_link": "7331eced3be612d7f073c611b571b8e6e9e1a87baa3f53143394b0ffa55175ea",
+  "verified_new_tip": "e1eab1aa7ba26294fae1e566af8a6b65bbf7578937d084bc79ecd30f1e0a2021",
+  "gateway_leaf_sha256": [
+    "6d5de7f12ff3b96952438e6df2dc3cf0673e759deca28c784a4ba76889c6d624",
+    "f7172f107ebb2f6f8bb31419ecab2b8af48a7a8ce8c65b629d0fca654b12731e"
+  ],
+  "served_leaf_sha256": "f7172f107ebb2f6f8bb31419ecab2b8af48a7a8ce8c65b629d0fca654b12731e",
+  "issued_utc": "Dec 13 05:01:47 2026 GMT",
+  "expiry_utc": "Mar 13 05:01:47 2027 GMT",
+  "after_events": [
+    {
+      "index": 3872,
+      "status_code": 495,
+      "decision": "TLS_REJECT",
+      "policy_revision": null
+    },
+    {
+      "index": 3873,
+      "status_code": 200,
+      "decision": "CERT_RELOAD",
+      "policy_revision": null
+    },
+    {
+      "index": 3874,
+      "status_code": 200,
+      "decision": "ALLOW",
+      "policy_revision": "3d89216e6222"
+    },
+    {
+      "index": 3875,
+      "status_code": 495,
+      "decision": "TLS_REJECT",
+      "policy_revision": null
+    },
+    {
+      "index": 3876,
+      "status_code": 495,
+      "decision": "TLS_REJECT",
+      "policy_revision": null
+    },
+    {
+      "index": 3877,
+      "status_code": 200,
+      "decision": "ALLOW",
+      "policy_revision": "3d89216e6222"
+    },
+    {
+      "index": 3878,
+      "status_code": 495,
+      "decision": "TLS_REJECT",
+      "policy_revision": null
+    },
+    {
+      "index": 3879,
+      "status_code": 403,
+      "decision": "DENY",
+      "policy_revision": "3d89216e6222"
+    },
+    {
+      "index": 3880,
+      "status_code": 495,
+      "decision": "TLS_REJECT",
+      "policy_revision": null
+    },
+    {
+      "index": 3881,
+      "status_code": 200,
+      "decision": "ALLOW",
+      "policy_revision": "3d89216e6222"
+    }
+  ],
+  "handshake_observations": "One bad record MAC before certificate activation. Four EOF events near the public checks. Source and cause of the EOF events were not established. These did not produce HTTP responses.",
+  "before_public": [
+    "PASS  TLSv1.3  frontend-service   GET /orders/list?limit=1             200  27.3 ms after handshake",
+    "PASS  TLSv1.3  orders-service     GET /payments/balance                403  24.1 ms after handshake",
+    "PASS  TLSv1.3  payments-service   GET /payments/balance?currency=INR   200  33.3 ms after handshake",
+    "CA and IP verified for [address withheld]. Gateway certificate expires Mar 13 04:17:05 2027 GMT."
+  ],
+  "before_audit": [
+    "ZetaShield Cryptographic Ledger Verifier",
+    "Auditing file: /app/logs/audit.log.jsonl",
+    "",
+    "✅ [OK] Verified 3871 tamper-evident audit records.",
+    "   Latest block index: #3871",
+    "   Latest block hash:  7331eced3be612d7f073c611b571b8e6e9e1a87baa3f53143394b0ffa55175ea",
+    "   SHA-256 chain verified for all records present in this file."
+  ],
+  "after_public": [
+    "PASS  TLSv1.3  frontend-service   GET /orders/list?limit=1             200  25.9 ms after handshake",
+    "PASS  TLSv1.3  orders-service     GET /payments/balance                403  22.5 ms after handshake",
+    "PASS  TLSv1.3  payments-service   GET /payments/balance?currency=INR   200  79.5 ms after handshake",
+    "CA and IP verified for [address withheld]. Gateway certificate expires Mar 13 05:01:47 2027 GMT."
+  ],
+  "after_audit": [
+    "ZetaShield Cryptographic Ledger Verifier",
+    "Auditing file: /app/logs/audit.log.jsonl",
+    "",
+    "✅ [OK] Verified 3881 tamper-evident audit records.",
+    "   Latest block index: #3881",
+    "   Latest block hash:  e1eab1aa7ba26294fae1e566af8a6b65bbf7578937d084bc79ecd30f1e0a2021",
+    "   SHA-256 chain verified for all records present in this file."
+  ],
+  "startup_messages": [
+    "Starting zetashield-refresh.service - Refresh the ZetaShield gateway certificate for the current EC2 public IPv4...",
+    "On-host mTLS OK, public SAN [address withheld], Enforce, CA healthy, Orders HTTP 200.",
+    "Verify a separate public mTLS request from the presentation laptop.",
+    "zetashield-refresh.service: Deactivated successfully.",
+    "Finished zetashield-refresh.service - Refresh the ZetaShield gateway certificate for the current EC2 public IPv4."
+  ]
+}
