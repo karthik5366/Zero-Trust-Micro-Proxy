@@ -10,9 +10,9 @@
 |---|---|
 | [Grant and withdraw access](docs/review-3/RESULTS.md#a-new-reporting-worker) | The gateway returned **403 → 200 → 403** for each of three unmodified applications. We tested NGINX, Prometheus and Docker Registry. |
 | [Measure local performance](docs/review-3/RESULTS.md#performance) | The gateway served **3,600 of 3,600** scheduled reads over three minutes at 20 requests per second. |
-| [Recover on AWS EC2](docs/review-3/EC2-restart-evidence.pdf) | A stop and start changed the public IP. The gateway refreshed its certificate automatically and the same three clients received **200, 403 and 200** again. |
+| [Recover on AWS EC2](https://github.com/karthik5366/Zero-Trust-Micro-Proxy/blob/6c3e9d0a058ac69dbbcb2368268e7332682207da/docs/review-3/EC2-restart-evidence.pdf) | A stop and start changed the public IP. The gateway refreshed its certificate automatically and the same three clients received **200, 403 and 200** again. |
 
-![Live ZetaShield console showing service topology, system health and recorded decisions](docs/review-3/console.png)
+![Live ZetaShield console showing service topology, system health and recorded decisions](https://raw.githubusercontent.com/karthik5366/Zero-Trust-Micro-Proxy/6c3e9d0a058ac69dbbcb2368268e7332682207da/docs/review-3/console.png)
 
 ## Try a real permission change
 
@@ -34,11 +34,11 @@ python scripts/review.py demo --open
 
 Press Ctrl+C in the terminal, then run `python scripts/review.py down`. This stops the seven lab containers and retains local data. Each `demo` start resets the **lab** policy and enrolls a new reader. It leaves the four-service installation alone.
 
-![The access lab after real requests to the gateway](docs/review-3/lab.png)
+![The access lab after real requests to the gateway](https://raw.githubusercontent.com/karthik5366/Zero-Trust-Micro-Proxy/6c3e9d0a058ac69dbbcb2368268e7332682207da/docs/review-3/lab.png)
 
 ## What sits in the request path?
 
-![Client to Go gateway over mTLS, gateway to one private service over HTTP, with a separate certificate and management path](docs/review-3/architecture.png)
+![Client to Go gateway over mTLS, gateway to one private service over HTTP, with a separate certificate and management path](https://raw.githubusercontent.com/karthik5366/Zero-Trust-Micro-Proxy/6c3e9d0a058ac69dbbcb2368268e7332682207da/docs/review-3/architecture.png)
 
 The four-service deployment runs a gateway, certificate authority (CA), Orders and Payments. For each request, authorization and routing use the same policy snapshot. A failed policy write leaves the previous policy active. Restart restores the committed policy and emergency revocations, and always enters Enforce mode.
 
@@ -86,4 +86,4 @@ ZetaShield 2.4 is a single-host capstone prototype for small HTTP services. The 
 
 **Academic project** · Zero-Trust Micro-Segmentation Firewall Proxy · Group 39 · VIT Bhopal University
 
-[Review 3 guide](docs/review-3/README.md) · [Version guide](docs/HISTORY.md) · [Earlier reports and figures](Historics/README.md)
+[Review 3 guide](docs/review-3/README.md) · [Version guide](docs/HISTORY.md) · [Earlier reports and figures](https://github.com/karthik5366/Zero-Trust-Micro-Proxy/blob/6c3e9d0a058ac69dbbcb2368268e7332682207da/Historics/README.md)

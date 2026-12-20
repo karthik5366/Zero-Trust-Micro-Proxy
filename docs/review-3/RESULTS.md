@@ -16,7 +16,7 @@ The lab controller sent verified HTTPS requests to a Go gateway. It validated su
 
 The independent Orders identity remained denied for all three reads. The same reporting worker could not access Prometheus runtime information. That makes **13 checked outcomes**. Three more cover signed query strings and cross-service access. Six cover policy promotion, enforcement, identity revocation and recovery. See the [22 decisions in execution order](access.json).
 
-![A single reader's initial rejection, grant, emergency block, restoration and permission withdrawal](decision.png)
+![A single reader's initial rejection, grant, emergency block, restoration and permission withdrawal](https://raw.githubusercontent.com/karthik5366/Zero-Trust-Micro-Proxy/6c3e9d0a058ac69dbbcb2368268e7332682207da/docs/review-3/decision.png)
 
 The initial six test groups covered TLS and policy, network boundaries and backend signatures, CA enrollment and single-use tokens, administrative control, temporary Learning and audit verification. All six passed in both the lab and a separately bootstrapped four-service checkout on this laptop. The additional checks ran in the lab only.
 
@@ -29,7 +29,7 @@ The initial six test groups covered TLS and policy, network boundaries and backe
 
 Windows laptop, Ryzen 5 5600H, Docker Desktop, local loopback. The Python client used HTTP/1.1 over verified mutual TLS to the Go gateway and the signed Orders backend. It checked the JSON response to `GET /orders/list?limit=1`. Each worker reused one connection after three warm-ups. Elapsed request time includes reading and validating the response. Successful latency samples use nearest-rank percentiles.
 
-![Requests per second and 95th percentile latency by concurrent client count](performance.png)
+![Requests per second and 95th percentile latency by concurrent client count](https://raw.githubusercontent.com/karthik5366/Zero-Trust-Micro-Proxy/6c3e9d0a058ac69dbbcb2368268e7332682207da/docs/review-3/performance.png)
 
 | Clients | Good / sent | Seconds | Good requests/s | p50 ms | p95 ms | p99 ms |
 |---:|---:|---:|---:|---:|---:|---:|
@@ -79,7 +79,7 @@ The verifier accepted **3,871 records before shutdown and 3,881 after startup**.
 
 All **17 checks passed** in this single recovery trial. We did not measure total downtime or the earliest time a public client could reconnect. Earlier V2.3 wide-area trials saw intermittent timeouts.
 
-[One-page recovery summary (PDF)](EC2-restart-evidence.pdf) · [Redacted checks, certificate fingerprints, audit links and client results (JSON)](Evidence/EC2-restart.json)
+[One-page recovery summary (PDF)](https://github.com/karthik5366/Zero-Trust-Micro-Proxy/blob/6c3e9d0a058ac69dbbcb2368268e7332682207da/docs/review-3/EC2-restart-evidence.pdf) · [Redacted checks, certificate fingerprints, audit links and client results (JSON)](Evidence/EC2-restart.json)
 
 ## Repeat it
 

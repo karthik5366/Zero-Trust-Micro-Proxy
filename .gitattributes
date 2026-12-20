@@ -9,6 +9,3 @@
 *.md text eol=lf
 *.pdf -text
 *.docx -text
-
-# Previous reports and their generators document earlier versions.
-Historics/** linguist-documentation

@@ -18,7 +18,7 @@ The controller opens the [local lab](http://127.0.0.1:18446/) and enrolls `summa
 | Return to NGINX. Try **Revoke identity**, **Restore identity** and **Withdraw**, sending a GET after each change. | **403 → 200 → 403**. Restoring an identity keeps its existing grants. Withdrawing removes them. |
 | Click **Verify ledger** and open the [console](http://127.0.0.1:28444/?lab=1&caPort=28445). | Match the worker, method, path and decision to the latest audit records. |
 
-![Access lab with a verified request, the reporting worker controls and recent decisions](../docs/review-3/lab.png)
+![Access lab with a verified request, the reporting worker controls and recent decisions](https://raw.githubusercontent.com/karthik5366/Zero-Trust-Micro-Proxy/6c3e9d0a058ac69dbbcb2368268e7332682207da/docs/review-3/lab.png)
 
 The [Compose overlay](compose.yaml) adds NGINX, Prometheus and Docker Registry on private networks. The controller is local to the laptop. The [EC2 deployment](../deploy/CLOUD_DEPLOY.md) runs the separate four-service stack.
 
